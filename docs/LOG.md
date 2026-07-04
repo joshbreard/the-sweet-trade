@@ -1,5 +1,37 @@
 # LOG — build journal
 
+## 2026-07-04 — M2 Hull complete
+
+**Built:** Kenney sloop (`ship-pirate-small.glb`, CC0, meter-scale — no rescale
+needed) riding 4-point buoyancy: bow/stern/port/starboard sampled from a CPU
+mirror of the Gerstner shader (`src/systems/waves.ts`), pitch/roll from sample
+diffs, heel injected from a scripted sine rudder, all smoothed with exponential
+rates. Bow spray particle pool (one draw call, soft round sprites). Follow
+camera with lag + a hard floor above the wave surface. Directional + hemisphere
+lights added (imported models need them; sky/ocean are unlit). Smoke asserts
+buoyancy numerically via `window.__shipStats` (dev stayed in −1.46..−1.17 m
+around a −1.3 m draft) and heel ≥4° (hit 8°). Evidence: `m2-series-*.png`.
+
+**Tried and rejected / gotchas:**
+
+- Kenney bow points **+Z**; ours is −Z — `gltf.scene.rotation.y = π` at load.
+- My first pitch/roll signs were inverted. Three YXZ: `+rotation.x` raises the
+  bow (−Z), `+rotation.z` raises starboard (+X). Derive, don't guess.
+- The GLB references an external `Textures/colormap.png` — copy it next to the
+  model or GLTFLoader 404s the console (fails the smoke).
+- "Ship floats above the water" was **two** illusions, not a buoyancy bug:
+  (1) chase camera dipped under wave crests — the ocean is front-face-only, so
+  an underwater lens sees the amber sky dome through the sea (fixed: camera
+  clamps to wave height + 1 m); (2) at high camera angles the waterline contact
+  hides behind the hull flare with no foam/shadow cues. A deck-height debug
+  shot showed the draft was correct all along. Contact cues (wake) come at M3.
+- `smoothedY` must initialize to the water target on frame one or the smoke's
+  hover assertion catches the boat lerping down from y=0.
+
+**Tuning that feels right:** draft −1.3 m, posLerp 3.0/s, rotLerp 2.5/s,
+pitch/roll scale 1.25/1.35 (stylized exaggeration so the swell reads), camera
+15 m back / 4.5 m up / lag 2.5. `window.__TUNING` exposed for Playwright pokes.
+
 ## 2026-07-04 — M1 Water complete
 
 **Built:** Gerstner ocean, 4 octaves summed in the vertex shader with analytic

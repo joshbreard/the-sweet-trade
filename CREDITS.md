@@ -6,7 +6,7 @@ Every imported asset gets one line, added at import time. Format:
 
 ## Models & Textures
 
-(none yet)
+- ship-pirate-small.glb (Kenney Pirate Kit 2.1) — https://kenney.nl/assets/pirate-kit — CC0 — imported 2026-07-04
 
 ## Icons & Fonts
 

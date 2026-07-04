@@ -66,6 +66,61 @@ export const TUNING = {
       { dirDeg: -60, wavelength: 7, amplitude: 0.05, steepness: 0.5 },
     ],
   },
+
+  buoyancy: {
+    // Vertical offset of the hull origin (keel bottom) below the sampled
+    // water surface — this is the draft.
+    heightOffset: -1.3,
+    // Where the 4 samples sit in ship-local space (bow/stern, port/starboard).
+    sampleHalfLength: 3.6,
+    sampleHalfBeam: 1.9,
+    // How fast the hull chases the water (per-second exponential rates).
+    // Lower = heavier-feeling boat.
+    posLerpRate: 3.0,
+    rotLerpRate: 2.5,
+    // Multipliers on the sampled pitch/roll angles.
+    // Slightly >1: stylized exaggeration so the swell reads on screen.
+    pitchScale: 1.25,
+    rollScale: 1.35,
+  },
+
+  // M2 scripted motion — just enough movement to evidence buoyancy and heel.
+  // The real sailing model replaces this at M3.
+  ship: {
+    testSpeed: 4, // m/s straight-line drift
+    rudderPeriodS: 9, // scripted rudder: full left-right sine cycle
+    maxYawRateDeg: 11, // deg/s at rudder extremes
+    heelIntoTurnDeg: 8, // heel at max yaw rate and test speed
+  },
+
+  spray: {
+    triggerDepth: 0.12, // bow this far under the local wave = burst
+    minIntervalS: 0.45, // don't machine-gun bursts on chop
+    burstCount: 40,
+    speed: 4.0, // initial particle speed
+    spread: 2.0, // lateral randomization (wide enough to read from astern)
+    lifetimeS: 1.1,
+    size: 0.32, // world-space particle size at 1m
+    gravity: 9.8,
+  },
+
+  lighting: {
+    // Lights only affect imported models (sky/ocean are unlit custom shaders).
+    sunColor: '#ffe0b0', // golden-hour key light, aligned with sky sun
+    sunIntensity: 2.6,
+    skyFillColor: '#a9d2e8', // hemisphere fill from above
+    waterFillColor: '#0e5e7a', // bounce from below
+    fillIntensity: 1.1,
+  },
+
+  camera: {
+    // Third-person follow with lag so the ship visibly moves under the view.
+    distance: 15,
+    height: 4.5,
+    lagRate: 2.5, // per-second exponential chase rate (lower = floatier)
+    lookAheadUp: 2.0, // aim point above the deck
+    minAboveWater: 1.0, // hard floor over the sampled wave surface
+  },
 };
 
 export type Tuning = typeof TUNING;

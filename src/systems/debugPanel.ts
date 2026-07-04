@@ -55,6 +55,50 @@ export function initDebugPanel(onChange: () => void): GUI {
     f.close();
   });
 
+  const buoyancy = gui.addFolder('buoyancy');
+  buoyancy.add(TUNING.buoyancy, 'heightOffset', -2, 1, 0.01);
+  buoyancy.add(TUNING.buoyancy, 'sampleHalfLength', 1, 8, 0.1);
+  buoyancy.add(TUNING.buoyancy, 'sampleHalfBeam', 0.5, 4, 0.1);
+  buoyancy.add(TUNING.buoyancy, 'posLerpRate', 0.2, 12, 0.1);
+  buoyancy.add(TUNING.buoyancy, 'rotLerpRate', 0.2, 12, 0.1);
+  buoyancy.add(TUNING.buoyancy, 'pitchScale', 0, 2, 0.05);
+  buoyancy.add(TUNING.buoyancy, 'rollScale', 0, 2, 0.05);
+  buoyancy.close();
+
+  const ship = gui.addFolder('ship (M2 scripted)');
+  ship.add(TUNING.ship, 'testSpeed', 0, 12, 0.5);
+  ship.add(TUNING.ship, 'rudderPeriodS', 2, 30, 0.5);
+  ship.add(TUNING.ship, 'maxYawRateDeg', 0, 40, 1);
+  ship.add(TUNING.ship, 'heelIntoTurnDeg', 0, 25, 0.5);
+  ship.close();
+
+  const spray = gui.addFolder('spray');
+  spray.add(TUNING.spray, 'triggerDepth', 0, 1, 0.01);
+  spray.add(TUNING.spray, 'minIntervalS', 0, 3, 0.05);
+  spray.add(TUNING.spray, 'burstCount', 0, 80, 1);
+  spray.add(TUNING.spray, 'speed', 0, 10, 0.1);
+  spray.add(TUNING.spray, 'spread', 0, 5, 0.1);
+  spray.add(TUNING.spray, 'lifetimeS', 0.1, 3, 0.05);
+  spray.add(TUNING.spray, 'size', 0.02, 1, 0.01);
+  spray.add(TUNING.spray, 'gravity', 0, 20, 0.5);
+  spray.close();
+
+  const lighting = gui.addFolder('lighting');
+  lighting.addColor(TUNING.lighting, 'sunColor');
+  lighting.add(TUNING.lighting, 'sunIntensity', 0, 6, 0.1);
+  lighting.addColor(TUNING.lighting, 'skyFillColor');
+  lighting.addColor(TUNING.lighting, 'waterFillColor');
+  lighting.add(TUNING.lighting, 'fillIntensity', 0, 4, 0.05);
+  lighting.close();
+
+  const cam = gui.addFolder('camera');
+  cam.add(TUNING.camera, 'distance', 4, 40, 0.5);
+  cam.add(TUNING.camera, 'height', 1, 20, 0.5);
+  cam.add(TUNING.camera, 'lagRate', 0.2, 10, 0.1);
+  cam.add(TUNING.camera, 'lookAheadUp', 0, 6, 0.1);
+  cam.add(TUNING.camera, 'minAboveWater', 0, 4, 0.1);
+  cam.close();
+
   gui.onChange(onChange);
 
   let visible = false;
