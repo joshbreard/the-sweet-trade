@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { createSky } from './systems/sky';
+import { createOcean } from './systems/ocean';
 import { createFpsCounter } from './systems/hud';
 import { initDebugPanel } from './systems/debugPanel';
 
@@ -13,22 +14,28 @@ app.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
 
-// Deck-height camera looking out to sea; the horizon sits in the lower third
-// like the reference render. Ocean plane arrives in M1.
+// Deck-height camera pitched slightly down: horizon in the upper third,
+// water carrying the frame, like the reference render.
 const camera = new THREE.PerspectiveCamera(
   60,
   window.innerWidth / window.innerHeight,
   0.1,
-  2000,
+  6000,
 );
-camera.position.set(0, 3, 0);
-camera.lookAt(0, 4, -50);
+camera.position.set(0, 4.5, 0);
+camera.lookAt(0, -6, -60);
 
 const sky = createSky();
 scene.add(sky.mesh);
 
+const ocean = createOcean();
+scene.add(ocean.group);
+
 const fpsCounter = createFpsCounter();
-initDebugPanel(sky.refresh);
+initDebugPanel(() => {
+  sky.refresh();
+  ocean.refresh(); // ocean reads sky colors (reflection, sun) too
+});
 
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
@@ -36,7 +43,10 @@ window.addEventListener('resize', () => {
   renderer.setSize(window.innerWidth, window.innerHeight);
 });
 
+const startTime = performance.now();
+
 renderer.setAnimationLoop(() => {
+  ocean.update((performance.now() - startTime) / 1000);
   renderer.render(scene, camera);
   fpsCounter.tick();
 });
