@@ -1,0 +1,14 @@
+# deps / build
+node_modules/
+dist/
+
+# Kenney Pirate Kit source drop at repo root — imported GLBs go to
+# public/assets/models/ instead; re-download per tools/fetch-assets.md
+/Models/
+/Overview.html
+/Preview.png
+/Sample.png
+/*.url
+
+# OS noise
+.DS_Store
