@@ -10,7 +10,14 @@ import type { Ship } from './ship';
  * on the object — no menus. Contextual keybinds render in the HUD.
  */
 
-export type StationName = 'wheel' | 'sailLine' | 'trimRope' | 'capstan' | 'mapTable';
+export type StationName =
+  | 'wheel'
+  | 'sailLine'
+  | 'trimRope'
+  | 'capstan'
+  | 'mapTable'
+  | 'cannonPort'
+  | 'cannonStarboard';
 
 type Station = {
   name: StationName;
@@ -50,6 +57,18 @@ const STATIONS: Station[] = [
     label: 'Lean over the chart',
     localPos: new THREE.Vector3(-0.85, 0, 1.7),
     controls: 'E stand up',
+  },
+  {
+    name: 'cannonPort',
+    label: 'Crew the port gun',
+    localPos: new THREE.Vector3(-0.5, 0, -0.9), // stand inboard of the carriage
+    controls: 'A/D traverse · W/S elevation · Space fire · E step back',
+  },
+  {
+    name: 'cannonStarboard',
+    label: 'Crew the starboard gun',
+    localPos: new THREE.Vector3(0.5, 0, -0.9),
+    controls: 'A/D traverse · W/S elevation · Space fire · E step back',
   },
 ];
 

@@ -138,6 +138,133 @@ function whump(seed) {
   return s;
 }
 
+// --- cannon fire: crack + chesty boom + rumble tail (M4) ---------------------
+function cannonFire(seed) {
+  const rand = rng(seed);
+  const dur = 1.6;
+  const s = new Float32Array(dur * RATE);
+  const f0 = 150 + rand() * 40;
+  let phase = 0;
+  let lp = 0;
+  let rumble = 0;
+  for (let i = 0; i < s.length; i++) {
+    const t = i / RATE;
+    // Crack: near-white noise, gone in ~30 ms.
+    const crack = (rand() * 2 - 1) * Math.exp(-t * 90) * 2.2;
+    // Boom body: fast-dropping pitch.
+    const f = 42 + (f0 - 42) * Math.exp(-t * 22);
+    phase += (2 * Math.PI * f) / RATE;
+    const boom = Math.sin(phase) * Math.exp(-t * 5) * 1.5;
+    // Rumble tail: heavily lowpassed noise, slow decay.
+    rumble += ((rand() * 2 - 1) - rumble) * 0.045;
+    const tail = rumble * Math.exp(-t * 2.2) * 2.4;
+    lp += (crack + boom + tail - lp) * 0.6;
+    const attack = t < 0.004 ? t / 0.004 : 1;
+    s[i] = lp * attack;
+  }
+  return s;
+}
+
+// --- cannonball whistle: falling narrowband hiss (M4) ------------------------
+function whistle(seed) {
+  const rand = rng(seed);
+  const dur = 1.1;
+  const s = new Float32Array(dur * RATE);
+  let phase = 0;
+  for (let i = 0; i < s.length; i++) {
+    const t = i / RATE;
+    const f = 1900 - 900 * (t / dur) + rand() * 30; // doppler-ish fall
+    phase += (2 * Math.PI * f) / RATE;
+    const env = Math.sin((Math.PI * t) / dur) ** 1.5; // swell in, fade out
+    s[i] = (Math.sin(phase) * 0.7 + (rand() * 2 - 1) * 0.3) * env;
+  }
+  return s;
+}
+
+// --- water splash: bright noise burst with a bloop under it (M4) --------------
+function splash(seed) {
+  const rand = rng(seed);
+  const dur = 1.0;
+  const s = new Float32Array(dur * RATE);
+  let lp = 0;
+  let lp2 = 0;
+  let phase = 0;
+  for (let i = 0; i < s.length; i++) {
+    const t = i / RATE;
+    lp += ((rand() * 2 - 1) - lp) * 0.5;
+    lp2 += (lp - lp2) * 0.12;
+    const wash = (lp - lp2) * Math.exp(-t * 5) * 2.2;
+    const f = 220 * Math.exp(-t * 9) + 60;
+    phase += (2 * Math.PI * f) / RATE;
+    const bloop = Math.sin(phase) * Math.exp(-t * 12) * 0.9;
+    const attack = t < 0.006 ? t / 0.006 : 1;
+    s[i] = (wash + bloop) * attack;
+  }
+  return s;
+}
+
+// --- wood hit: sharp crack + splinter rattle (M4) ------------------------------
+function woodHit(seed) {
+  const rand = rng(seed);
+  const dur = 0.55;
+  const s = new Float32Array(dur * RATE);
+  let bp = 0;
+  let bp2 = 0;
+  // A few discrete splinter ticks after the crack.
+  const ticks = [];
+  for (let k = 0; k < 5; k++) ticks.push(0.03 + rand() * 0.3);
+  for (let i = 0; i < s.length; i++) {
+    const t = i / RATE;
+    bp += ((rand() * 2 - 1) - bp) * 0.55;
+    bp2 += (bp - bp2) * 0.2;
+    let v = (bp - bp2) * Math.exp(-t * 28) * 3.0;
+    for (const tk of ticks) {
+      if (t > tk) v += (rand() * 2 - 1) * Math.exp(-(t - tk) * 120) * 0.8;
+    }
+    const attack = t < 0.002 ? t / 0.002 : 1;
+    s[i] = v * attack;
+  }
+  return s;
+}
+
+// --- plank hammer: dull knock (M4 repair verb) ---------------------------------
+function hammer(seed) {
+  const rand = rng(seed);
+  const dur = 0.3;
+  const s = new Float32Array(dur * RATE);
+  let phase = 0;
+  let lp = 0;
+  for (let i = 0; i < s.length; i++) {
+    const t = i / RATE;
+    const f = 180 * Math.exp(-t * 30) + 70;
+    phase += (2 * Math.PI * f) / RATE;
+    lp += ((rand() * 2 - 1) - lp) * 0.3;
+    const knock = Math.sin(phase) * Math.exp(-t * 22) + lp * Math.exp(-t * 45) * 0.8;
+    const attack = t < 0.002 ? t / 0.002 : 1;
+    s[i] = knock * attack;
+  }
+  return s;
+}
+
+// --- bucket bail: scoop swish + pour (M4 repair verb) ---------------------------
+function bail(seed) {
+  const rand = rng(seed);
+  const dur = 0.9;
+  const s = new Float32Array(dur * RATE);
+  let lp = 0;
+  let lp2 = 0;
+  for (let i = 0; i < s.length; i++) {
+    const t = i / RATE;
+    lp += ((rand() * 2 - 1) - lp) * 0.4;
+    lp2 += (lp - lp2) * 0.1;
+    // Scoop swish first, pour wash after.
+    const swish = (lp - lp2) * Math.exp(-((t - 0.08) ** 2) / 0.004) * 1.6;
+    const pour = (lp - lp2) * Math.exp(-((t - 0.5) ** 2) / 0.03) * 1.9;
+    s[i] = swish + pour;
+  }
+  return s;
+}
+
 mkdirSync('public/assets/audio', { recursive: true });
 const files = {
   'ocean-ambience.wav': oceanAmbience(),
@@ -145,6 +272,21 @@ const files = {
   'sail-whump-1.wav': whump(11),
   'sail-whump-2.wav': whump(23),
   'sail-whump-3.wav': whump(37),
+  'cannon-fire-1.wav': cannonFire(101),
+  'cannon-fire-2.wav': cannonFire(211),
+  'cannon-fire-3.wav': cannonFire(307),
+  'ball-whistle-1.wav': whistle(401),
+  'ball-whistle-2.wav': whistle(503),
+  'splash-1.wav': splash(601),
+  'splash-2.wav': splash(701),
+  'splash-3.wav': splash(809),
+  'wood-hit-1.wav': woodHit(907),
+  'wood-hit-2.wav': woodHit(1009),
+  'wood-hit-3.wav': woodHit(1103),
+  'hammer-1.wav': hammer(1201),
+  'hammer-2.wav': hammer(1301),
+  'bail-1.wav': bail(1409),
+  'bail-2.wav': bail(1511),
 };
 for (const [name, samples] of Object.entries(files)) {
   writeFileSync(`public/assets/audio/${name}`, toWav(samples));

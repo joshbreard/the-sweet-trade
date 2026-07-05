@@ -126,6 +126,26 @@ export function initDebugPanel(onChange: () => void): GUI {
   swell.add(TUNING.swell, 'shudderAmp', 0, 1, 0.05);
   swell.close();
 
+  const cannon = gui.addFolder('cannon');
+  cannon.add(TUNING.cannon, 'muzzleSpeed', 10, 90, 1);
+  cannon.add(TUNING.cannon, 'reloadS', 0.5, 12, 0.5);
+  cannon.add(TUNING.cannon, 'traverseMaxDeg', 5, 80, 1);
+  cannon.add(TUNING.cannon, 'traverseRateDeg', 5, 60, 1);
+  cannon.add(TUNING.cannon, 'elevationMaxDeg', 5, 45, 1);
+  cannon.add(TUNING.cannon, 'elevationRateDeg', 2, 40, 1);
+  cannon.add(TUNING.cannon, 'recoilM', 0, 1, 0.05);
+  cannon.close();
+
+  const damage = gui.addFolder('damage');
+  damage.add(TUNING.damage, 'floodPerHoleS', 0.005, 0.2, 0.005);
+  damage.add(TUNING.damage, 'floodSplashMargin', 0, 1.5, 0.05);
+  damage.add(TUNING.damage, 'bailPerS', 0.01, 0.3, 0.005);
+  damage.add(TUNING.damage, 'hammerHitsToPatch', 1, 8, 1);
+  damage.add(TUNING.damage, 'sinkDepthM', 0.5, 3, 0.1);
+  damage.add(TUNING.damage, 'listMaxDeg', 0, 30, 1);
+  damage.add(TUNING.damage, 'sinkDescentS', 2, 30, 1);
+  damage.close();
+
   const audio = gui.addFolder('audio');
   audio.add(TUNING.audio, 'masterVolume', 0, 1, 0.01);
   audio.add(TUNING.audio, 'ambienceVolume', 0, 1, 0.01);

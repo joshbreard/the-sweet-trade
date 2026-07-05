@@ -3,17 +3,19 @@ import { TUNING } from './config/tuning';
 import { createSky } from './systems/sky';
 import { createOcean } from './systems/ocean';
 import { createShip } from './systems/ship';
-import { createSpray } from './systems/spray';
+import { createSpray, createBurstPool } from './systems/spray';
 import { createFollowCamera } from './systems/followCamera';
 import { createFpsCounter, createStationHud } from './systems/hud';
 import { initDebugPanel } from './systems/debugPanel';
 import { createInput } from './systems/input';
 import { createWind } from './systems/wind';
-import { createAvatar } from './systems/avatar';
+import { createAvatar, type DeckBounds } from './systems/avatar';
 import { createStations, type StationName } from './systems/stations';
 import { createSwellEvents } from './systems/swell';
 import { createWake } from './systems/wake';
 import { createAudio } from './systems/audio';
+import { createHulk } from './systems/hulk';
+import { createCannons, type CannonSide } from './systems/cannon';
 
 // Debug convenience: lets Playwright (and the console) poke feel constants.
 declare global {
@@ -21,6 +23,17 @@ declare global {
     __TUNING?: typeof TUNING;
     /** Smoke-script hook: park the avatar beside a station. */
     __teleport?: (name: StationName) => void;
+    /** Smoke-script hook: step between decks (in-fiction boarding lands at M5). */
+    __board?: (where: 'ship' | 'hulk') => void;
+    /** Gunnery read for the smoke script's aim-walking. */
+    __gunnery?: () => {
+      muzzleBearingDeg: number;
+      targetBearingDeg: number;
+      elevationDeg: number;
+      targetDist: number;
+    };
+    /** Avatar deck-local position, for the smoke script's repair walk. */
+    __avatarLocal?: () => { x: number; z: number };
   }
 }
 window.__TUNING = TUNING;
@@ -72,6 +85,86 @@ scene.add(wake.points);
 const audio = createAudio(camera);
 audio.attachLuffTo(ship.group);
 ship.events.onWhump.push(() => audio.playWhump());
+
+// M4: combat particle pools — wood splinters and grey powder smoke.
+const splinters = createBurstPool(
+  () => '#4a3220',
+  () => 7,
+);
+const muzzleSmoke = createBurstPool(
+  () => '#b8b2a6',
+  () => 1.2,
+);
+scene.add(splinters.points, muzzleSmoke.points);
+
+const hulk = createHulk(muzzleSmoke, audio.play);
+scene.add(hulk.group);
+
+const cannons = createCannons(ship, hulk, {
+  splash: (t, at, dir, scale) => spray.burstAt(t, at, dir, scale),
+  splinters,
+  muzzleSmoke,
+  play: audio.play,
+});
+ship.group.add(cannons.group);
+scene.add(cannons.ballGroup);
+
+// Which deck the avatar stands on. Physical boarding is an M5 verb; for M4
+// the hook exists so repair-on-the-hulk can be exercised (and the smoke run).
+let aboard: 'ship' | 'hulk' = 'ship';
+const sloopBounds: DeckBounds = {
+  get deckY() {
+    return TUNING.avatar.deckY;
+  },
+  get halfWidth() {
+    return TUNING.avatar.deckHalfWidth;
+  },
+  get minZ() {
+    return TUNING.avatar.deckMinZ;
+  },
+  get maxZ() {
+    return TUNING.avatar.deckMaxZ;
+  },
+};
+const hulkBounds: DeckBounds = {
+  get deckY() {
+    return TUNING.hulk.deckY;
+  },
+  get halfWidth() {
+    return TUNING.hulk.deckHalfWidth;
+  },
+  get minZ() {
+    return TUNING.hulk.deckMinZ;
+  },
+  get maxZ() {
+    return TUNING.hulk.deckMaxZ;
+  },
+};
+window.__board = (where) => {
+  aboard = where;
+  if (where === 'hulk') avatar.attachTo(hulk.group, hulkBounds);
+  else avatar.attachTo(ship.group, sloopBounds);
+};
+
+window.__avatarLocal = () => {
+  const p = avatar.localPosition();
+  return { x: p.x, z: p.z };
+};
+
+window.__gunnery = () => {
+  const side: CannonSide =
+    stations.active() === 'cannonPort' ? 'port' : 'starboard';
+  const ray = cannons.aimRay(side);
+  const toHulk = hulk.position.clone().sub(ray.origin);
+  return {
+    muzzleBearingDeg: THREE.MathUtils.radToDeg(Math.atan2(ray.dir.x, ray.dir.z)),
+    targetBearingDeg: THREE.MathUtils.radToDeg(Math.atan2(toHulk.x, toHulk.z)),
+    elevationDeg: THREE.MathUtils.radToDeg(
+      Math.asin(THREE.MathUtils.clamp(ray.dir.y, -1, 1)),
+    ),
+    targetDist: Math.hypot(toHulk.x, toHulk.z),
+  };
+};
 
 const swell = createSwellEvents(ship, {
   onBurst: (bowWorld) => {
@@ -134,9 +227,28 @@ renderer.setAnimationLoop(() => {
   ocean.update(t);
   ship.update(t, dt, windFrom);
   swell.update(t, dt, windFrom);
+  hulk.update(t, dt);
 
-  stations.update(t, dt);
-  avatar.update(t, dt, stations.active() !== null);
+  // Interactions belong to whichever deck the avatar stands on.
+  let repairPrompt = { prompt: '', hint: '' };
+  if (aboard === 'ship') {
+    stations.update(t, dt);
+  } else {
+    repairPrompt = hulk.repairUpdate(dt, input, avatar);
+  }
+  avatar.update(t, dt, aboard === 'ship' && stations.active() !== null);
+
+  const mannedGun: CannonSide | null =
+    aboard !== 'ship'
+      ? null
+      : stations.active() === 'cannonPort'
+        ? 'port'
+        : stations.active() === 'cannonStarboard'
+          ? 'starboard'
+          : null;
+  cannons.update(t, dt, mannedGun, input);
+  splinters.update(t, dt);
+  muzzleSmoke.update(t, dt);
 
   const heading = ship.state.heading;
   const forward = new THREE.Vector3(-Math.sin(heading), 0, -Math.cos(heading));
@@ -156,7 +268,23 @@ renderer.setAnimationLoop(() => {
   // Luff loudness IS the trim UI: mis-trim with canvas set = flapping canvas.
   audio.update(dt, ship.state.sailAmount * (1 - ship.state.trimEfficiency));
 
-  followCamera.update(t, dt, ship.position, heading);
+  // First-person convention: the gunner doesn't see themselves down the barrel.
+  avatar.group.visible = mannedGun === null;
+
+  if (mannedGun) {
+    // Aim view: eye just behind the muzzle, looking down the barrel. The
+    // deck's pitch and roll move this view — that IS the aiming game.
+    const ray = cannons.aimRay(mannedGun);
+    camera.position
+      .copy(ray.origin)
+      .addScaledVector(ray.dir, -TUNING.cannon.aimCamBack)
+      .add(new THREE.Vector3(0, TUNING.cannon.aimCamUp, 0));
+    camera.lookAt(ray.origin.clone().addScaledVector(ray.dir, 60));
+  } else if (aboard === 'hulk') {
+    followCamera.update(t, dt, hulk.position, hulk.heading);
+  } else {
+    followCamera.update(t, dt, ship.position, heading);
+  }
   const shudder = swell.shudder();
   if (shudder > 0) {
     const amp = TUNING.swell.shudderAmp * shudder;
@@ -165,8 +293,17 @@ renderer.setAnimationLoop(() => {
     camera.position.z += (Math.random() - 0.5) * amp;
   }
 
-  hud.setPrompt(stations.prompt());
-  hud.setControls(stations.controlsHint());
+  if (aboard === 'ship') {
+    hud.setPrompt(stations.prompt());
+    hud.setControls(stations.controlsHint());
+  } else {
+    hud.setPrompt(repairPrompt.prompt);
+    hud.setControls(repairPrompt.hint);
+  }
+  hud.setReticle(
+    mannedGun !== null,
+    mannedGun !== null && cannons.reloadFraction(mannedGun) > 0,
+  );
   hud.setChartOpen(stations.mapOpen());
   if (stations.mapOpen()) {
     hud.drawChart(

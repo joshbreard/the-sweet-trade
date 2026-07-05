@@ -3,9 +3,10 @@ import { TUNING } from '../config/tuning';
 import { sampleWaveHeight } from './waves';
 
 /**
- * Bow spray: a small CPU particle pool that bursts when the bow drives into
- * a wave. Cream points matching the foam palette; cheap by design (one draw
- * call, fixed pool).
+ * CPU particle pools, cheap by design (one draw call each, fixed pool, soft
+ * round sprites). `createSpray` is the bow-spray instance that self-triggers
+ * when the bow digs in; `createBurstPool` is the general-purpose burst pool
+ * behind it, reused for wood splinters and muzzle smoke at M4.
  */
 const POOL = 240;
 
@@ -34,21 +35,25 @@ void main() {
 }
 `;
 
-export function createSpray(): {
+export type BurstPool = {
   points: THREE.Points;
-  update: (
-    t: number,
-    dt: number,
-    bowWorld: THREE.Vector3,
-    bowForward: THREE.Vector3,
-  ) => void;
+  update: (t: number, dt: number) => void;
   burstAt: (
     t: number,
     origin: THREE.Vector3,
     forward: THREE.Vector3,
     scale?: number,
   ) => void;
-} {
+};
+
+/**
+ * @param color live getter so lil-gui edits apply; defaults to foam cream.
+ * @param gravity m/s² pulling particles down (small for smoke, big for chips).
+ */
+export function createBurstPool(
+  color: () => string = () => TUNING.ocean.foamColor,
+  gravity: () => number = () => TUNING.spray.gravity,
+): BurstPool {
   const positions = new Float32Array(POOL * 3);
   const velocities = new Float32Array(POOL * 3);
   const life = new Float32Array(POOL); // seconds remaining; <=0 = dead
@@ -61,7 +66,7 @@ export function createSpray(): {
   geometry.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
 
   const material = new THREE.ShaderMaterial({
-    uniforms: { uColor: { value: new THREE.Color(TUNING.ocean.foamColor) } },
+    uniforms: { uColor: { value: new THREE.Color(color()) } },
     vertexShader: sprayVertexShader,
     fragmentShader: sprayFragmentShader,
     transparent: true,
@@ -72,16 +77,16 @@ export function createSpray(): {
   points.frustumCulled = false;
 
   let cursor = 0;
-  let wasAbove = true;
-  let lastBurstT = -Infinity;
-  let burstCount = 0;
-  (window as unknown as { __sprayBursts: () => number }).__sprayBursts = () => burstCount;
 
-  const burst = (t: number, origin: THREE.Vector3, forward: THREE.Vector3) => {
+  const burstAt = (
+    _t: number,
+    origin: THREE.Vector3,
+    forward: THREE.Vector3,
+    scale = 1,
+  ) => {
     const sp = TUNING.spray;
-    lastBurstT = t;
-    burstCount += 1;
-    for (let n = 0; n < sp.burstCount; n++) {
+    const count = Math.round(sp.burstCount * scale);
+    for (let n = 0; n < count; n++) {
       const i = cursor;
       cursor = (cursor + 1) % POOL;
       positions[i * 3] = origin.x + (Math.random() - 0.5) * 0.8;
@@ -97,6 +102,52 @@ export function createSpray(): {
     }
   };
 
+  const update = (_t: number, dt: number) => {
+    const sp = TUNING.spray;
+    const g = gravity();
+    for (let i = 0; i < POOL; i++) {
+      if (life[i] <= 0) {
+        alphas[i] = 0;
+        continue;
+      }
+      life[i] -= dt;
+      velocities[i * 3 + 1] -= g * dt;
+      positions[i * 3] += velocities[i * 3] * dt;
+      positions[i * 3 + 1] += velocities[i * 3 + 1] * dt;
+      positions[i * 3 + 2] += velocities[i * 3 + 2] * dt;
+      alphas[i] = Math.max(life[i] / sp.lifetimeS, 0) * 0.9;
+    }
+    geometry.attributes.position.needsUpdate = true;
+    geometry.attributes.aAlpha.needsUpdate = true;
+    geometry.attributes.aSize.needsUpdate = true;
+    (material.uniforms.uColor.value as THREE.Color).set(color());
+  };
+
+  return { points, update, burstAt };
+}
+
+export function createSpray(): {
+  points: THREE.Points;
+  update: (
+    t: number,
+    dt: number,
+    bowWorld: THREE.Vector3,
+    bowForward: THREE.Vector3,
+  ) => void;
+  burstAt: (
+    t: number,
+    origin: THREE.Vector3,
+    forward: THREE.Vector3,
+    scale?: number,
+  ) => void;
+} {
+  const pool = createBurstPool();
+
+  let wasAbove = true;
+  let lastBurstT = -Infinity;
+  let burstCount = 0;
+  (window as unknown as { __sprayBursts: () => number }).__sprayBursts = () => burstCount;
+
   const update = (
     t: number,
     dt: number,
@@ -109,38 +160,22 @@ export function createSpray(): {
     const waterAtBow = sampleWaveHeight(bowWorld.x, bowWorld.z, t);
     const submerged = bowWorld.y < waterAtBow - sp.triggerDepth;
     if (submerged && wasAbove && t - lastBurstT > sp.minIntervalS) {
-      burst(t, new THREE.Vector3(bowWorld.x, waterAtBow, bowWorld.z), bowForward);
+      lastBurstT = t;
+      burstCount += 1;
+      pool.burstAt(t, new THREE.Vector3(bowWorld.x, waterAtBow, bowWorld.z), bowForward);
     }
     wasAbove = !submerged;
 
-    // Integrate the pool.
-    for (let i = 0; i < POOL; i++) {
-      if (life[i] <= 0) {
-        alphas[i] = 0;
-        continue;
-      }
-      life[i] -= dt;
-      velocities[i * 3 + 1] -= sp.gravity * dt;
-      positions[i * 3] += velocities[i * 3] * dt;
-      positions[i * 3 + 1] += velocities[i * 3 + 1] * dt;
-      positions[i * 3 + 2] += velocities[i * 3 + 2] * dt;
-      alphas[i] = Math.max(life[i] / sp.lifetimeS, 0) * 0.9;
-    }
-    geometry.attributes.position.needsUpdate = true;
-    geometry.attributes.aAlpha.needsUpdate = true;
-    geometry.attributes.aSize.needsUpdate = true;
-    (material.uniforms.uColor.value as THREE.Color).set(TUNING.ocean.foamColor);
+    pool.update(t, dt);
   };
 
   return {
-    points,
+    points: pool.points,
     update,
-    /** Manual burst (big-swell over-the-bow moment, later cannon splashes). */
-    burstAt: (t: number, origin: THREE.Vector3, forward: THREE.Vector3, scale = 1) => {
-      const saved = TUNING.spray.burstCount;
-      TUNING.spray.burstCount = Math.round(saved * scale);
-      burst(t, origin, forward);
-      TUNING.spray.burstCount = saved;
+    /** Manual burst (big-swell over-the-bow moment, cannon splashes). */
+    burstAt: (t, origin, forward, scale = 1) => {
+      burstCount += 1;
+      pool.burstAt(t, origin, forward, scale);
     },
   };
 }

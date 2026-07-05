@@ -178,6 +178,55 @@ export const TUNING = {
     gravity: 9.8,
   },
 
+  cannon: {
+    muzzleSpeed: 42, // m/s — ~125 m reach at full elevation
+    reloadS: 4,
+    traverseMaxDeg: 30, // swivel each way from the broadside perpendicular
+    traverseRateDeg: 22, // deg/s while holding A/D
+    elevationMinDeg: -2,
+    elevationMaxDeg: 22,
+    elevationRateDeg: 12, // deg/s while holding W/S
+    recoilM: 0.35,
+    recoilReturnS: 0.9,
+    aimCamBack: 3.4, // aim view: camera this far behind the muzzle
+    aimCamUp: 1.5,
+    ballSoundDelayPerM: 1 / 300, // s of report delay per meter (DESIGN rangefinder)
+    // A splash this close alongside is a waterline breach, not a miss —
+    // "between wind and water" is the shot that sinks ships.
+    waterlineGraceM: 1.8,
+  },
+
+  damage: {
+    floodPerHoleS: 0.03, // flood fraction gained per second per submerged hole
+    // "Between wind and water": waves slosh into holes this far above the
+    // instantaneous surface, so near-waterline hits seed the flooding that
+    // settles the hull and drags higher holes under — the doom spiral.
+    floodSplashMargin: 0.45,
+    bailPerS: 0.055, // flood fraction removed per second of bucket work
+    hammerHitsToPatch: 3, // plank swings to close one hole
+    sinkDepthM: 1.6, // extra draft at flood = 1 (rides visibly low)
+    listMaxDeg: 15, // list at heavy one-sided flooding
+    sinkDescentS: 10, // slide-under duration once flood hits 1 — a process, not a pop
+    smokeAboveFlood: 0.45, // distress smoke once flooding passes this
+  },
+
+  hulk: {
+    // Anchored dummy merchant within cannon reach of the spawn anchorage,
+    // near enough abeam that the starboard battery bears from the anchorage.
+    x: 95,
+    z: -20,
+    headingDeg: 115,
+    draft: -1.0,
+    // Local-space hit box (ship-medium hull) and walkable deck bounds.
+    halfLength: 5.4,
+    halfBeam: 2.3,
+    sideHeight: 3.6,
+    deckY: 1.9,
+    deckHalfWidth: 1.6,
+    deckMinZ: -3.8,
+    deckMaxZ: 3.8,
+  },
+
   lighting: {
     // Lights only affect imported models (sky/ocean are unlit custom shaders).
     sunColor: '#ffe0b0', // golden-hour key light, aligned with sky sun

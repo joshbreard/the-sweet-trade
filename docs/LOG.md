@@ -1,5 +1,69 @@
 # LOG — build journal
 
+## 2026-07-04 — M4 Powder complete (automated gates); feel sign-off pending
+
+**Built:** two broadside guns on the sloop as stations (`cannon.ts`) — man
+one and the camera drops behind the muzzle; A/D traverse, W/S elevation,
+Space to fire, and the deck's pitch/roll moves the barrel, so timing the
+roll IS the aiming game. Balls fly a plain gravity arc, inherit the ship's
+way, splash (spray burst + distance-delayed splash report) or hole the
+target. The target is an anchored, de-rigged Kenney `ship-medium`
+(`hulk.ts`) carrying the damage model: every strike opens a hole (dark
+marker on the planks); holes take water when the sea reaches within
+`floodSplashMargin` of them; flooding settles the hull (`sinkDepthM`) and
+lists her toward the wounds (`listMaxDeg`), dragging more holes under — the
+doom spiral. Flood ≥ 1 starts a slow slide-under (`sinkDescentS`), never a
+pop. Repair verbs on the damaged deck: E hammers planks (3 swings a hole),
+holding Space bails (`bailPerS` vs `floodPerHoleS` × open holes is the
+design tension). Avatar can step between decks (`avatar.attachTo`; smoke
+hook `__board` — physical grapple boarding is M5). Splinter and powder-smoke
+bursts reuse the spray pool (`createBurstPool(color, gravity)`). Audio:
+generic `play(name, {delayS})` with round-robin + jitter; cannon/whistle/
+splash/wood/hammer/bail placeholders added to the generator. Evidence:
+`m4-*.png` — aim view, first blood, flooding, boarded repair, going down,
+gone. PASS: 6-round exchange at ~680 fps uncapped, holed → flooding →
+saved by repair (flood 0.47 → 0.38, all holes patched) → reopened → sank
+after 24 rounds / 10 hits.
+
+**The design discovery — "between wind and water":** direct hull hits land
+1.5–3 m up the planks, where the sea can't reach them; flooding plateaued
+and the hulk was effectively unsinkable (first two smoke runs failed this
+way honestly). Two changes fixed it *and* made the combat more period-true:
+(1) waves slosh into holes within `floodSplashMargin` (0.45 m) of the
+instantaneous surface, and (2) a plunging shot that splashes within
+`waterlineGraceM` (1.8 m) of her side is not a miss — it's a waterline
+breach right where the sea can use it. Consequence: aiming AT the waterline
+is now the killing skill, and high hull hits are cosmetic until she settles.
+The smoke's gunnery loop does exactly what a real gunner would: walk the
+splashes onto her, and when she won't flood, deliberately drop the aim to
+her waterline.
+
+**Gotchas:**
+
+- The station-manning camera swap lerps the chase camera *through* the hull
+  for ~a second when you step back from the gun; harmless in play, ruins a
+  screenshot. Evidence shots wait 1.8 s. A camera occlusion fix is M6 polish.
+- Kenney node names don't always match mesh names — `getObjectByName('sail-a')`
+  found nothing on ship-medium; de-rigging matches `/sail|flag/i` by traversal.
+- The gunner's own hat blocked the aim view (avatar stands at the station
+  point); the avatar is hidden while manning a gun, first-person style.
+- `window.__hulkStats` sampling waves at `performance.now()` disagreed with
+  the game clock's wave phase — stats now reuse the last update's `t`.
+
+**Tuning that feels right (Claude's eyeball; human sign-off pending):**
+muzzle 42 m/s, reload 4 s, traverse ±30° at 22°/s, elevation −2..22° at
+12°/s, recoil 0.35 m / 0.9 s; flood 0.03/s per wet hole, bail 0.055/s,
+3 hammer swings per hole, settle 1.6 m, list 15°, slide-under 10 s, splash
+margin 0.45 m, waterline grace 1.8 m. Hulk anchored 96 m off the spawn
+anchorage, abeam of the starboard battery.
+
+**Scope notes:** chain/grape ammo, enemy return fire, and the muzzle-flash-
+then-delayed-boom of *incoming* fire wait for M5's merchant (the delay
+mechanism ships now — splash/hit reports arrive ~1 s per 300 m late).
+Flooding gurgle loop and hull-creak audio from the manifest are still
+unwritten (placeholder budget); fold them into the bespoke ElevenLabs pass.
+M3's human gates (blind trim, Five-Minute Test) remain open.
+
 ## 2026-07-04 — M3 Canvas integrated, smoke passing; human gates pending
 
 **Built (integration pass):** wired the seven M3 systems (input, wind, avatar,

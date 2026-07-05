@@ -13,7 +13,16 @@ import { TUNING } from '../config/tuning';
 type Variant = { buffer: AudioBuffer };
 type SoundDef = { urls: string[]; volume: number };
 
-export type SoundName = 'luffLoop' | 'whump' | 'ambience';
+export type SoundName =
+  | 'luffLoop'
+  | 'whump'
+  | 'ambience'
+  | 'cannonFire'
+  | 'whistle'
+  | 'splash'
+  | 'woodHit'
+  | 'hammer'
+  | 'bail';
 
 // Placeholder WAVs from scripts/gen-placeholder-audio.mjs; the bespoke
 // ElevenLabs pass (docs/AUDIO.md) swaps these for .ogg/.mp3 pairs.
@@ -28,23 +37,70 @@ const MANIFEST: Record<SoundName, SoundDef> = {
     ],
     volume: 1,
   },
+  cannonFire: {
+    urls: [
+      '/assets/audio/cannon-fire-1.wav',
+      '/assets/audio/cannon-fire-2.wav',
+      '/assets/audio/cannon-fire-3.wav',
+    ],
+    volume: 1,
+  },
+  whistle: {
+    urls: ['/assets/audio/ball-whistle-1.wav', '/assets/audio/ball-whistle-2.wav'],
+    volume: 0.4,
+  },
+  splash: {
+    urls: [
+      '/assets/audio/splash-1.wav',
+      '/assets/audio/splash-2.wav',
+      '/assets/audio/splash-3.wav',
+    ],
+    volume: 0.8,
+  },
+  woodHit: {
+    urls: [
+      '/assets/audio/wood-hit-1.wav',
+      '/assets/audio/wood-hit-2.wav',
+      '/assets/audio/wood-hit-3.wav',
+    ],
+    volume: 0.9,
+  },
+  hammer: {
+    urls: ['/assets/audio/hammer-1.wav', '/assets/audio/hammer-2.wav'],
+    volume: 0.8,
+  },
+  bail: {
+    urls: ['/assets/audio/bail-1.wav', '/assets/audio/bail-2.wav'],
+    volume: 0.7,
+  },
 };
 
 declare global {
   interface Window {
-    __audioState?: { unlocked: boolean; luffVolume: number; whumps: number };
+    __audioState?: {
+      unlocked: boolean;
+      luffVolume: number;
+      whumps: number;
+      plays: number;
+    };
   }
 }
 
 export function createAudio(camera: THREE.Camera): {
   update: (dt: number, luffAmount: number) => void;
   playWhump: () => void;
+  /**
+   * One-shot with round-robin + pitch jitter. `delayS` is the DESIGN
+   * rangefinder: distant events flash now and sound later (~1 s per 300 m —
+   * pass distance × TUNING.cannon.ballSoundDelayPerM).
+   */
+  play: (name: SoundName, opts?: { volume?: number; delayS?: number }) => void;
   attachLuffTo: (obj: THREE.Object3D) => void;
 } {
   const listener = new THREE.AudioListener();
   camera.add(listener);
 
-  const state = { unlocked: false, luffVolume: 0, whumps: 0 };
+  const state = { unlocked: false, luffVolume: 0, whumps: 0, plays: 0 };
   window.__audioState = state;
 
   const buffers = new Map<SoundName, Variant[]>();
@@ -85,16 +141,29 @@ export function createAudio(camera: THREE.Camera): {
   window.addEventListener('pointerdown', unlock);
   window.addEventListener('keydown', unlock);
 
-  const playWhump = () => {
-    const variants = buffers.get('whump') ?? [];
+  const play = (
+    name: SoundName,
+    opts: { volume?: number; delayS?: number } = {},
+  ) => {
+    const variants = buffers.get(name) ?? [];
     if (variants.length === 0 || !state.unlocked) return;
-    const idx = (roundRobin.get('whump') ?? 0) % variants.length;
-    roundRobin.set('whump', idx + 1);
+    const idx = (roundRobin.get(name) ?? 0) % variants.length;
+    roundRobin.set(name, idx + 1);
     const snd = new THREE.Audio(listener);
     snd.setBuffer(variants[idx].buffer);
-    snd.setVolume(TUNING.audio.whumpVolume * TUNING.audio.shipVolume * TUNING.audio.masterVolume);
+    snd.setVolume(
+      MANIFEST[name].volume *
+        (opts.volume ?? 1) *
+        TUNING.audio.shipVolume *
+        TUNING.audio.masterVolume,
+    );
     snd.setPlaybackRate(jitteredRate());
-    snd.play();
+    snd.play(opts.delayS ?? 0);
+    state.plays += 1;
+  };
+
+  const playWhump = () => {
+    play('whump', { volume: TUNING.audio.whumpVolume });
     state.whumps += 1;
   };
 
@@ -131,6 +200,7 @@ export function createAudio(camera: THREE.Camera): {
   return {
     update,
     playWhump,
+    play,
     attachLuffTo: (obj) => obj.add(luff),
   };
 }

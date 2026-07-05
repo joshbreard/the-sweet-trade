@@ -68,6 +68,20 @@
         border-radius: 4px;
         display: none;
       }
+      #reticle {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        width: 14px;
+        height: 14px;
+        margin: -7px 0 0 -7px;
+        border: 2px solid rgba(244, 232, 208, 0.85);
+        border-radius: 50%;
+        display: none;
+      }
+      #reticle.reloading {
+        border-color: rgba(179, 58, 43, 0.75);
+      }
     </style>
   </head>
   <body>
@@ -76,6 +90,7 @@
       <div id="fps"></div>
       <div id="prompt"></div>
       <div id="controls"></div>
+      <div id="reticle"></div>
       <canvas id="chart" width="420" height="420"></canvas>
     </div>
     <script type="module" src="/src/main.ts"></script>

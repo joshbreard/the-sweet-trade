@@ -8,6 +8,8 @@ export function createStationHud(): {
   setPrompt: (text: string) => void;
   setControls: (text: string) => void;
   setChartOpen: (open: boolean) => void;
+  /** Aim ring while crewing a gun; turns red during reload. */
+  setReticle: (visible: boolean, reloading?: boolean) => void;
   drawChart: (
     shipX: number,
     shipZ: number,
@@ -18,6 +20,7 @@ export function createStationHud(): {
 } {
   const prompt = document.getElementById('prompt')!;
   const controls = document.getElementById('controls')!;
+  const reticle = document.getElementById('reticle')!;
   const chart = document.getElementById('chart') as HTMLCanvasElement;
   const ctx = chart.getContext('2d')!;
 
@@ -32,6 +35,10 @@ export function createStationHud(): {
     },
     setChartOpen: (open) => {
       chart.style.display = open ? 'block' : 'none';
+    },
+    setReticle: (visible, reloading = false) => {
+      reticle.style.display = visible ? 'block' : 'none';
+      reticle.classList.toggle('reloading', reloading);
     },
     drawChart: (shipX, shipZ, headingRad, windFromRad, shoal) => {
       const w = chart.width;

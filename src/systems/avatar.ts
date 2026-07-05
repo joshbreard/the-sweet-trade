@@ -8,12 +8,21 @@ import type { Input } from './input';
  * docs/LOG.md). Lives as a child of the ship group, so the deck carries them;
  * movement is in ship-local space, clamped to the deck.
  */
+export type DeckBounds = {
+  deckY: number;
+  halfWidth: number;
+  minZ: number;
+  maxZ: number;
+};
+
 export function createAvatar(input: Input): {
   group: THREE.Group;
   update: (t: number, dt: number, movementLocked: boolean) => void;
   stagger: () => void;
   localPosition: () => THREE.Vector3;
   setLocalPosition: (x: number, z: number) => void;
+  /** Step onto another deck (M4 hulk repair; M5 boarding). Re-parents. */
+  attachTo: (deck: THREE.Group, bounds: DeckBounds) => void;
 } {
   const group = new THREE.Group();
 
@@ -42,12 +51,28 @@ export function createAvatar(input: Input): {
 
   group.position.set(0.6, TUNING.avatar.deckY, 1.8); // start near the wheel
 
+  // Live bounds of whichever deck we stand on (sloop by default).
+  let bounds: DeckBounds = {
+    get deckY() {
+      return TUNING.avatar.deckY;
+    },
+    get halfWidth() {
+      return TUNING.avatar.deckHalfWidth;
+    },
+    get minZ() {
+      return TUNING.avatar.deckMinZ;
+    },
+    get maxZ() {
+      return TUNING.avatar.deckMaxZ;
+    },
+  };
+
   let staggerRemaining = 0;
   let bobPhase = 0;
 
   const update = (_t: number, dt: number, movementLocked: boolean) => {
     const av = TUNING.avatar;
-    group.position.y = av.deckY;
+    group.position.y = bounds.deckY;
 
     if (staggerRemaining > 0) {
       staggerRemaining -= dt;
@@ -68,16 +93,16 @@ export function createAvatar(input: Input): {
         group.position.z += mz * inv;
         group.rotation.y = Math.atan2(-mx, -mz) + Math.PI;
         bobPhase += dt * 11;
-        group.position.y = av.deckY + Math.abs(Math.sin(bobPhase)) * 0.05;
+        group.position.y = bounds.deckY + Math.abs(Math.sin(bobPhase)) * 0.05;
       }
     }
 
     group.position.x = THREE.MathUtils.clamp(
       group.position.x,
-      -av.deckHalfWidth,
-      av.deckHalfWidth,
+      -bounds.halfWidth,
+      bounds.halfWidth,
     );
-    group.position.z = THREE.MathUtils.clamp(group.position.z, av.deckMinZ, av.deckMaxZ);
+    group.position.z = THREE.MathUtils.clamp(group.position.z, bounds.minZ, bounds.maxZ);
   };
 
   return {
@@ -90,6 +115,11 @@ export function createAvatar(input: Input): {
     setLocalPosition: (x: number, z: number) => {
       group.position.x = x;
       group.position.z = z;
+    },
+    attachTo: (deck: THREE.Group, newBounds: DeckBounds) => {
+      deck.add(group);
+      bounds = newBounds;
+      group.position.set(0, newBounds.deckY, 0);
     },
   };
 }
