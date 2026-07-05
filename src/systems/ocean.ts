@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { TUNING } from '../config/tuning';
+import { swellState } from './waves';
 import {
   OCEAN_WAVE_COUNT,
   oceanVertexShader,
@@ -67,6 +68,12 @@ export function createOcean(): {
 
     uHazeStart: { value: o.hazeStart },
     uHazeEnd: { value: o.hazeEnd },
+
+    uSwellAmp: { value: 0 },
+    uSwellDir: { value: new THREE.Vector2(0, 1) },
+    uSwellLen: { value: 90 },
+    uSwellCenter: { value: 0 },
+    uSwellSigma: { value: 26 },
   };
 
   const material = new THREE.ShaderMaterial({
@@ -139,6 +146,12 @@ export function createOcean(): {
 
   const update = (elapsedSeconds: number) => {
     uniforms.uTime.value = elapsedSeconds;
+    // Mirror the CPU-side swell packet (single source of truth in waves.ts).
+    uniforms.uSwellAmp.value = swellState.amp;
+    (uniforms.uSwellDir.value as THREE.Vector2).set(swellState.dirX, swellState.dirZ);
+    uniforms.uSwellLen.value = swellState.wavelength;
+    uniforms.uSwellCenter.value = swellState.center;
+    uniforms.uSwellSigma.value = swellState.sigma;
   };
 
   return { group, update, refresh };

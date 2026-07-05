@@ -1,5 +1,68 @@
 # LOG — build journal
 
+## 2026-07-04 — M3 Canvas integrated, smoke passing; human gates pending
+
+**Built (integration pass):** wired the seven M3 systems (input, wind, avatar,
+stations, swell, wake, audio — all authored in the prior session) into
+`main.ts`, which had still been at M2 state. Update order per frame: wind →
+ocean → ship → swell → stations → avatar → spray/wake → audio → camera
+(+ shudder) → HUD. Avatar is a child of the ship group so the deck carries
+him; stations lock avatar movement while manned; the map-table chart draws to
+an HTML canvas only while open. Camera shudder from the swell system jitters
+the lens post-followCamera. Debug panel got folders for wind/sail/avatar/
+wake/swell/audio (rule 5). `scripts/smoke.mjs` rewritten as the M3 acceptance
+run: real key events man the capstan (anchor up), sail line (full canvas),
+trim rope (bad trim → luff, sheet home → WHUMP), then a wheel-locked turn
+with hands on the trim rope, then a forced head-on big-swell hit. Evidence:
+`m3-run-*.png`. PASS: 7.1 m/s under canvas, 95° trimmed turn, heel 14°,
+buoyancy inside margins, trim eff 0.47→1.00 with luff volume 0.36→0.00 and
+1 whump, swell hit landed (spray burst + speed bleed + stagger), console
+clean, ~750 fps uncapped headless.
+
+**Audio is placeholder.** The ElevenLabs MCP was not connected this session,
+so the luff/whump/ambience trio is procedurally synthesized WAV
+(`scripts/gen-placeholder-audio.mjs`, deterministic seeds, logged in
+CREDITS.md). The trim-by-ear loop works mechanically — luff volume tracks
+`sailAmount × (1 − trimEfficiency)`. **Bespoke ElevenLabs pass per
+docs/AUDIO.md still owed**, ideally before the five-minute test since sound
+is half the feel.
+
+**Tried and rejected / gotchas:**
+
+- Headless Chrome now throttles rAF to ~30 fps on this machine — the M2
+  commit measures 30 too (it measured 60 when M2 shipped; Chrome updated).
+  Harness, not the game: `--disable-frame-rate-limit --disable-gpu-vsync`
+  un-caps it and the scene turns in ~700 fps. Suspect the harness first
+  (rule 4) — this one nearly read as an M3 perf regression.
+- HEADED=1 runs are invalid for input-driven tests here: the window never
+  gets OS focus, `window` fires `blur`, and `input.ts` (correctly) clears
+  held keys on blur. Held-key sequences silently die. Test headless.
+- A locked wheel hard over **stalls the boat by design**: heading swings off
+  the trimmed point of sail, drive dies, speed drops below steerage, turn
+  freezes (deterministically ~24° from a beam start). First read as a bug;
+  it's the toy teaching. The smoke now sails properly — wheel locked, avatar
+  on the trim rope through the turn — and swings 95°+.
+- The swell packet takes ~20 s to arrive from 240 m upwind and the wind keeps
+  drifting/shifting meanwhile; a single mid-course steer correction keeps the
+  bow in the 35° head-on window reliably.
+- From dead astern the stern castle hides the avatar completely — deck
+  evidence shot pulls the chase camera in via `__TUNING` and restores it.
+- `createShip` returned station controls via `Object.assign` around an
+  annotated return type — the annotation wins and TS hides the extra methods.
+  Declare them in the type.
+
+**Tuning that feels right (Claude's eyeball/ear; human sign-off pending):**
+sail maxSpeed 9, accel 0.4/decel 0.9, points-of-sail 1.0/0.75/0.45, trim
+tolerance 12° falloff 55° floor 0.12, luff <0.55 eff, whump ≥0.82 eff, surge
+1.3×/1.4 s, rudder lag 0.7 s, turn 16°/s, heel 9° turn + 8° wind, anchor
+raise 6 s / whip 55°, wind 8 m/s drift 0.22°/s shift ≤45° per ~160 s, swell
+every 45–90 s amp 1.7 λ90 bleed 0.7.
+
+**Still open before M3 closes (human gates, cannot be automated or waived):**
+acceptance 2 — trim readable by ear alone (needs the bespoke audio pass to be
+fair); acceptance 3 — the Five-Minute Test. Avatar is placeholder primitives
+(Kenney pirate kit ships no characters) — fine for the toy, revisit at M6.
+
 ## 2026-07-04 — M2 Hull complete
 
 **Built:** Kenney sloop (`ship-pirate-small.glb`, CC0, meter-scale — no rescale

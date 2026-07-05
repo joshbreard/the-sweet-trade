@@ -42,6 +42,12 @@ export function createSpray(): {
     bowWorld: THREE.Vector3,
     bowForward: THREE.Vector3,
   ) => void;
+  burstAt: (
+    t: number,
+    origin: THREE.Vector3,
+    forward: THREE.Vector3,
+    scale?: number,
+  ) => void;
 } {
   const positions = new Float32Array(POOL * 3);
   const velocities = new Float32Array(POOL * 3);
@@ -126,5 +132,15 @@ export function createSpray(): {
     (material.uniforms.uColor.value as THREE.Color).set(TUNING.ocean.foamColor);
   };
 
-  return { points, update };
+  return {
+    points,
+    update,
+    /** Manual burst (big-swell over-the-bow moment, later cannon splashes). */
+    burstAt: (t: number, origin: THREE.Vector3, forward: THREE.Vector3, scale = 1) => {
+      const saved = TUNING.spray.burstCount;
+      TUNING.spray.burstCount = Math.round(saved * scale);
+      burst(t, origin, forward);
+      TUNING.spray.burstCount = saved;
+    },
+  };
 }

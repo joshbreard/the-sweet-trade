@@ -84,13 +84,87 @@ export const TUNING = {
     rollScale: 1.35,
   },
 
-  // M2 scripted motion — just enough movement to evidence buoyancy and heel.
-  // The real sailing model replaces this at M3.
-  ship: {
-    testSpeed: 4, // m/s straight-line drift
-    rudderPeriodS: 9, // scripted rudder: full left-right sine cycle
-    maxYawRateDeg: 11, // deg/s at rudder extremes
-    heelIntoTurnDeg: 8, // heel at max yaw rate and test speed
+  wind: {
+    speed: 8, // abstract m/s; scales boat speed via sail model
+    startDirDeg: 210, // where the wind blows FROM at boot
+    driftDegPerSec: 0.22, // slow global rotation (~27 min full circle)
+    shiftEveryS: 160, // occasional larger shift cadence
+    shiftMaxDeg: 45,
+    shiftDurationS: 22,
+    streakCount: 90, // visible air streaks
+    streakHeight: 6, // meters above water
+    streakAlpha: 0.28,
+  },
+
+  sail: {
+    maxSpeed: 9, // m/s hull speed: full canvas, running, perfect trim
+    accelRate: 0.4, // per-second approach toward target speed
+    decelRate: 0.9,
+    // Points of sail (square rig) — DESIGN tokens.
+    runningMult: 1.0,
+    beamMult: 0.75,
+    closeHauledMult: 0.45,
+    // Trim: efficiency 1 inside tolerance, falls to floor across falloff.
+    trimToleranceDeg: 12,
+    trimFalloffDeg: 55,
+    trimEffFloor: 0.12,
+    luffBelowEff: 0.55, // below this the canvas visibly/audibly luffs
+    whumpAboveEff: 0.82, // crossing up through this = WHUMP + surge
+    surgeBoost: 1.3, // brief speed multiplier on the whump
+    surgeDecayS: 1.4,
+    // Steering.
+    rudderLagS: 0.7, // hull answers this much later (DESIGN feel target)
+    maxTurnRateDeg: 16, // deg/s at full rudder and full speed
+    minSteerageSpeed: 0.8, // below this the rudder barely bites
+    heelTurnDeg: 9, // heel at max yaw & speed
+    heelWindDeg: 8, // heel at full sail, beam wind, good trim
+    // Anchor.
+    anchorRaiseS: 6, // slow, vulnerable crank
+    anchorDragMult: 0.05, // speed cap multiplier while anchor is down
+    anchorTurnWhipDeg: 55, // extra yaw impulse when dropped at speed (the skill move)
+    anchorTurnMinSpeed: 3,
+  },
+
+  avatar: {
+    walkSpeed: 3.2, // m/s on deck
+    deckHalfWidth: 1.45,
+    deckMinZ: -3.2, // toward bow (local -Z)
+    deckMaxZ: 2.9, // toward stern
+    deckY: 1.72, // stand height above keel origin
+    staggerS: 0.35, // control freeze on a head-on swell hit
+    interactRadius: 1.5,
+  },
+
+  wake: {
+    maxRate: 26, // particles/s at max speed
+    lifetimeS: 3.8,
+    size: 0.55,
+    spread: 0.8,
+    alpha: 0.45,
+  },
+
+  swell: {
+    minIntervalS: 45,
+    maxIntervalS: 90,
+    amplitude: 1.7,
+    wavelength: 90,
+    sigma: 26, // gaussian packet half-width (m)
+    travelFromDeg: 0, // set at spawn: comes from upwind
+    headOnDeg: 35, // within this of the bow = burst event
+    speedBleed: 0.7, // multiply speed on a head-on hit (~30% bleed)
+    shudderS: 0.5, // camera shake duration
+    shudderAmp: 0.35,
+    spawnDist: 240, // packet starts this far upwind of the ship
+  },
+
+  audio: {
+    masterVolume: 0.9,
+    ambienceVolume: 0.45,
+    shipVolume: 0.9,
+    uiVolume: 0.8,
+    luffMaxVolume: 0.85,
+    whumpVolume: 1.0,
+    pitchJitter: 0.04, // ±4% random pitch on repeating sounds
   },
 
   spray: {

@@ -14,4 +14,6 @@ Every imported asset gets one line, added at import time. Format:
 
 ## Audio
 
-(none yet — AI-generated SFX are logged here too, generator named)
+- ocean-ambience.wav — generated in-repo (scripts/gen-placeholder-audio.mjs, procedural synthesis) — own work, CC0 — created 2026-07-04 — **placeholder**, bespoke ElevenLabs replacement pending per docs/AUDIO.md
+- sail-luff-loop.wav — generated in-repo (scripts/gen-placeholder-audio.mjs) — own work, CC0 — created 2026-07-04 — **placeholder**
+- sail-whump-1/2/3.wav — generated in-repo (scripts/gen-placeholder-audio.mjs) — own work, CC0 — created 2026-07-04 — **placeholder**

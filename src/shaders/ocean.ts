@@ -16,6 +16,14 @@ uniform float uWaveAmp[NUM_WAVES];
 uniform float uWaveLen[NUM_WAVES];
 uniform float uWaveSteep[NUM_WAVES];
 
+// Big-swell packet: one extra long wave inside a traveling gaussian envelope.
+// Mirrored on the CPU in src/systems/waves.ts — keep the math identical.
+uniform float uSwellAmp;
+uniform vec2 uSwellDir;
+uniform float uSwellLen;
+uniform float uSwellCenter; // scalar position of the packet along uSwellDir
+uniform float uSwellSigma;
+
 varying vec3 vWorldPos;
 varying vec3 vNormal;
 varying float vCrest;
@@ -51,6 +59,19 @@ void main() {
     nz += d.y * wa * c;
     ny += q * wa * s;
     crest += q * s;
+  }
+
+  // Big-swell packet (vertical only; envelope keeps it local).
+  if (uSwellAmp > 0.001) {
+    float k = 6.28318530718 / uSwellLen;
+    float w = sqrt(9.81 * k) * uWaveSpeedMul;
+    float proj = dot(uSwellDir, X);
+    float env = exp(-pow(proj - uSwellCenter, 2.0) / (uSwellSigma * uSwellSigma));
+    float f = k * proj - w * uTime;
+    disp.y += uSwellAmp * env * fade * sin(f);
+    float wa = k * uSwellAmp * env * fade;
+    nx += uSwellDir.x * wa * cos(f);
+    nz += uSwellDir.y * wa * cos(f);
   }
 
   vWorldPos = wp + disp;

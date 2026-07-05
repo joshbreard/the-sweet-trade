@@ -65,12 +65,75 @@ export function initDebugPanel(onChange: () => void): GUI {
   buoyancy.add(TUNING.buoyancy, 'rollScale', 0, 2, 0.05);
   buoyancy.close();
 
-  const ship = gui.addFolder('ship (M2 scripted)');
-  ship.add(TUNING.ship, 'testSpeed', 0, 12, 0.5);
-  ship.add(TUNING.ship, 'rudderPeriodS', 2, 30, 0.5);
-  ship.add(TUNING.ship, 'maxYawRateDeg', 0, 40, 1);
-  ship.add(TUNING.ship, 'heelIntoTurnDeg', 0, 25, 0.5);
-  ship.close();
+  const wind = gui.addFolder('wind');
+  wind.add(TUNING.wind, 'speed', 0, 20, 0.5);
+  wind.add(TUNING.wind, 'startDirDeg', -180, 360, 1);
+  wind.add(TUNING.wind, 'driftDegPerSec', 0, 2, 0.01);
+  wind.add(TUNING.wind, 'shiftEveryS', 20, 600, 5);
+  wind.add(TUNING.wind, 'shiftMaxDeg', 0, 120, 1);
+  wind.add(TUNING.wind, 'shiftDurationS', 2, 60, 1);
+  wind.add(TUNING.wind, 'streakAlpha', 0, 1, 0.01);
+  wind.close();
+
+  const sail = gui.addFolder('sail');
+  sail.add(TUNING.sail, 'maxSpeed', 1, 20, 0.5);
+  sail.add(TUNING.sail, 'accelRate', 0.05, 3, 0.05);
+  sail.add(TUNING.sail, 'decelRate', 0.05, 3, 0.05);
+  sail.add(TUNING.sail, 'runningMult', 0, 1.5, 0.05);
+  sail.add(TUNING.sail, 'beamMult', 0, 1.5, 0.05);
+  sail.add(TUNING.sail, 'closeHauledMult', 0, 1.5, 0.05);
+  sail.add(TUNING.sail, 'trimToleranceDeg', 1, 40, 1);
+  sail.add(TUNING.sail, 'trimFalloffDeg', 5, 120, 1);
+  sail.add(TUNING.sail, 'trimEffFloor', 0, 0.6, 0.01);
+  sail.add(TUNING.sail, 'luffBelowEff', 0, 1, 0.01);
+  sail.add(TUNING.sail, 'whumpAboveEff', 0, 1, 0.01);
+  sail.add(TUNING.sail, 'surgeBoost', 1, 2, 0.05);
+  sail.add(TUNING.sail, 'surgeDecayS', 0.2, 5, 0.1);
+  sail.add(TUNING.sail, 'rudderLagS', 0, 3, 0.05);
+  sail.add(TUNING.sail, 'maxTurnRateDeg', 2, 40, 0.5);
+  sail.add(TUNING.sail, 'minSteerageSpeed', 0, 4, 0.1);
+  sail.add(TUNING.sail, 'heelTurnDeg', 0, 25, 0.5);
+  sail.add(TUNING.sail, 'heelWindDeg', 0, 25, 0.5);
+  sail.add(TUNING.sail, 'anchorRaiseS', 1, 20, 0.5);
+  sail.add(TUNING.sail, 'anchorDragMult', 0, 0.5, 0.01);
+  sail.add(TUNING.sail, 'anchorTurnWhipDeg', 0, 120, 1);
+  sail.add(TUNING.sail, 'anchorTurnMinSpeed', 0, 8, 0.25);
+  sail.close();
+
+  const avatar = gui.addFolder('avatar');
+  avatar.add(TUNING.avatar, 'walkSpeed', 0.5, 8, 0.1);
+  avatar.add(TUNING.avatar, 'staggerS', 0, 2, 0.05);
+  avatar.add(TUNING.avatar, 'interactRadius', 0.5, 4, 0.1);
+  avatar.close();
+
+  const wake = gui.addFolder('wake');
+  wake.add(TUNING.wake, 'maxRate', 0, 80, 1);
+  wake.add(TUNING.wake, 'lifetimeS', 0.5, 10, 0.1);
+  wake.add(TUNING.wake, 'size', 0.05, 2, 0.05);
+  wake.add(TUNING.wake, 'spread', 0, 3, 0.05);
+  wake.add(TUNING.wake, 'alpha', 0, 1, 0.01);
+  wake.close();
+
+  const swell = gui.addFolder('big swell');
+  swell.add(TUNING.swell, 'minIntervalS', 5, 300, 5);
+  swell.add(TUNING.swell, 'maxIntervalS', 10, 600, 5);
+  swell.add(TUNING.swell, 'amplitude', 0, 4, 0.05);
+  swell.add(TUNING.swell, 'wavelength', 20, 240, 5);
+  swell.add(TUNING.swell, 'sigma', 5, 80, 1);
+  swell.add(TUNING.swell, 'headOnDeg', 5, 90, 1);
+  swell.add(TUNING.swell, 'speedBleed', 0, 1, 0.05);
+  swell.add(TUNING.swell, 'shudderS', 0, 2, 0.05);
+  swell.add(TUNING.swell, 'shudderAmp', 0, 1, 0.05);
+  swell.close();
+
+  const audio = gui.addFolder('audio');
+  audio.add(TUNING.audio, 'masterVolume', 0, 1, 0.01);
+  audio.add(TUNING.audio, 'ambienceVolume', 0, 1, 0.01);
+  audio.add(TUNING.audio, 'shipVolume', 0, 1, 0.01);
+  audio.add(TUNING.audio, 'luffMaxVolume', 0, 1, 0.01);
+  audio.add(TUNING.audio, 'whumpVolume', 0, 1, 0.01);
+  audio.add(TUNING.audio, 'pitchJitter', 0, 0.15, 0.005);
+  audio.close();
 
   const spray = gui.addFolder('spray');
   spray.add(TUNING.spray, 'triggerDepth', 0, 1, 0.01);

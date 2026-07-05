@@ -1,7 +1,100 @@
 /**
  * HUD is plain HTML/CSS overlaid on the canvas (no framework).
- * M0: just the fps counter. Quest tracker / hotbar / minimap arrive at M5.
+ * M3: fps counter, contextual station prompt + keybind hints, and the map
+ * table's chart. Quest tracker / hotbar arrive at M5.
  */
+
+export function createStationHud(): {
+  setPrompt: (text: string) => void;
+  setControls: (text: string) => void;
+  setChartOpen: (open: boolean) => void;
+  drawChart: (
+    shipX: number,
+    shipZ: number,
+    headingRad: number,
+    windFromRad: number,
+    shoal: { x: number; z: number; radius: number },
+  ) => void;
+} {
+  const prompt = document.getElementById('prompt')!;
+  const controls = document.getElementById('controls')!;
+  const chart = document.getElementById('chart') as HTMLCanvasElement;
+  const ctx = chart.getContext('2d')!;
+
+  return {
+    setPrompt: (text) => {
+      prompt.style.display = text ? 'block' : 'none';
+      if (text) prompt.textContent = text;
+    },
+    setControls: (text) => {
+      controls.style.display = text ? 'block' : 'none';
+      if (text) controls.textContent = text;
+    },
+    setChartOpen: (open) => {
+      chart.style.display = open ? 'block' : 'none';
+    },
+    drawChart: (shipX, shipZ, headingRad, windFromRad, shoal) => {
+      const w = chart.width;
+      const h = chart.height;
+      const scale = 0.35; // world meters → chart px
+      const cx = w / 2 - shipX * scale;
+      const cz = h / 2 - shipZ * scale;
+
+      ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = '#efe3c8';
+      ctx.fillRect(0, 0, w, h);
+
+      // Grid: honest chartwork, no numbers.
+      ctx.strokeStyle = 'rgba(43,29,20,0.15)';
+      ctx.lineWidth = 1;
+      for (let g = 0; g < w; g += 42) {
+        ctx.beginPath();
+        ctx.moveTo(g, 0);
+        ctx.lineTo(g, h);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(0, g);
+        ctx.lineTo(w, g);
+        ctx.stroke();
+      }
+
+      // The shoal — the beautiful, dangerous turquoise.
+      ctx.beginPath();
+      ctx.arc(cx + shoal.x * scale, cz + shoal.z * scale, shoal.radius * scale, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(62,203,191,0.5)';
+      ctx.fill();
+
+      // Ship: a small arrow at chart center pointing along heading.
+      ctx.save();
+      ctx.translate(w / 2, h / 2);
+      ctx.rotate(-headingRad); // world -Z (heading 0) = chart up
+      ctx.beginPath();
+      ctx.moveTo(0, -10);
+      ctx.lineTo(6, 8);
+      ctx.lineTo(-6, 8);
+      ctx.closePath();
+      ctx.fillStyle = '#2b1d14';
+      ctx.fill();
+      ctx.restore();
+
+      // Wind: feathered arrow in the corner showing where it blows toward.
+      ctx.save();
+      ctx.translate(w - 46, 46);
+      ctx.rotate(-(windFromRad + Math.PI));
+      ctx.strokeStyle = '#b33a2b';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(0, 18);
+      ctx.lineTo(0, -18);
+      ctx.moveTo(-6, -10);
+      ctx.lineTo(0, -18);
+      ctx.lineTo(6, -10);
+      ctx.stroke();
+      ctx.restore();
+    },
+  };
+}
+
 export function createFpsCounter(): { tick: () => void } {
   const el = document.getElementById('fps');
   if (!el) throw new Error('#fps element missing from index.html');
