@@ -22,7 +22,8 @@ export type SoundName =
   | 'splash'
   | 'woodHit'
   | 'hammer'
-  | 'bail';
+  | 'bail'
+  | 'coin';
 
 // Placeholder WAVs from scripts/gen-placeholder-audio.mjs; the bespoke
 // ElevenLabs pass (docs/AUDIO.md) swaps these for .ogg/.mp3 pairs.
@@ -72,6 +73,10 @@ const MANIFEST: Record<SoundName, SoundDef> = {
   bail: {
     urls: ['/assets/audio/bail-1.wav', '/assets/audio/bail-2.wav'],
     volume: 0.7,
+  },
+  coin: {
+    urls: ['/assets/audio/coin-1.wav', '/assets/audio/coin-2.wav'],
+    volume: 0.9,
   },
 };
 

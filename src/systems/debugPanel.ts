@@ -146,6 +146,19 @@ export function initDebugPanel(onChange: () => void): GUI {
   damage.add(TUNING.damage, 'sinkDescentS', 2, 30, 1);
   damage.close();
 
+  const merchant = gui.addFolder('merchant');
+  merchant.add(TUNING.merchant, 'maxSpeed', 1, 12, 0.25);
+  merchant.add(TUNING.merchant, 'ladenSpeedMult', 0.2, 1, 0.02);
+  merchant.add(TUNING.merchant, 'ladenExtraDraft', 0, 1.2, 0.05);
+  merchant.add(TUNING.merchant, 'turnRateDeg', 2, 25, 0.5);
+  merchant.add(TUNING.merchant, 'fleeAtDist', 40, 500, 10);
+  merchant.add(TUNING.merchant, 'fleeCloseHauledDeg', 20, 80, 1);
+  merchant.add(TUNING.merchant, 'sailHitDamage', 0.1, 1, 0.02);
+  merchant.add(TUNING.merchant, 'crippledBelow', 0, 1, 0.05);
+  merchant.add(TUNING.merchant, 'surrenderDelayS', 0, 10, 0.5);
+  merchant.add(TUNING.merchant, 'boardRadius', 5, 30, 1);
+  merchant.close();
+
   const audio = gui.addFolder('audio');
   audio.add(TUNING.audio, 'masterVolume', 0, 1, 0.01);
   audio.add(TUNING.audio, 'ambienceVolume', 0, 1, 0.01);

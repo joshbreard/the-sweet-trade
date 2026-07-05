@@ -8,7 +8,8 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "smoke": "node scripts/smoke.mjs",
-    "smoke:m4": "node scripts/smoke-m4.mjs"
+    "smoke:m4": "node scripts/smoke-m4.mjs",
+    "smoke:m5": "node scripts/smoke-m5.mjs"
   },
   "dependencies": {
     "lil-gui": "^0.21.0",

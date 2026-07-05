@@ -227,6 +227,48 @@ export const TUNING = {
     deckMaxZ: 3.8,
   },
 
+  merchant: {
+    // She spawns upwind on the trade lane and runs downwind past the anchorage.
+    spawnX: 300,
+    spawnZ: 250,
+    maxSpeed: 6.5, // unladen hull speed
+    ladenSpeedMult: 0.62, // riding low = loaded = slow = worth it (DESIGN)
+    ladenExtraDraft: 0.45, // visibly low in the water
+    draft: -1.0,
+    turnRateDeg: 9, // deg/s at full crew
+    accelRate: 0.35,
+    fleeAtDist: 180, // pirate closing this near sends her upwind
+    fleeCloseHauledDeg: 42, // bow this far off the eye of the wind when fleeing
+    surrenderDelayS: 2.5, // she fights the helm a moment before striking colors
+    sailHitDamage: 0.34, // sail health lost per chain hit into the rig
+    crippledBelow: 0.35, // sail health below this = can't run = strikes colors
+    crew: 3, // grape thins this; ≤1 strikes colors
+    crates: 3,
+    // Hit zones (hulk-style local box + the rig above it).
+    halfLength: 5.3,
+    halfBeam: 2.4,
+    sideHeight: 3.6,
+    rigTop: 9.8,
+    deckY: 1.9,
+    deckHalfWidth: 1.6,
+    deckMinZ: -3.8,
+    deckMaxZ: 3.8,
+    boardRadius: 14, // lay alongside this close to swing over
+  },
+
+  freeport: {
+    x: -260,
+    z: -60,
+    headingDeg: 40,
+    sellRadius: 26,
+    pricePerCrate: 10,
+  },
+
+  cargo: {
+    pickupRadius: 7, // haul floating crates aboard from this close
+    bobHeight: 0.12,
+  },
+
   lighting: {
     // Lights only affect imported models (sky/ocean are unlit custom shaders).
     sunColor: '#ffe0b0', // golden-hour key light, aligned with sky sun

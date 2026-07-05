@@ -15,7 +15,10 @@ import { createSwellEvents } from './systems/swell';
 import { createWake } from './systems/wake';
 import { createAudio } from './systems/audio';
 import { createHulk } from './systems/hulk';
-import { createCannons, type CannonSide } from './systems/cannon';
+import { createCannons, type CannonSide, type Shootable } from './systems/cannon';
+import { createMerchant } from './systems/merchant';
+import { createCargo } from './systems/cargo';
+import { createFreeport } from './systems/freeport';
 
 // Debug convenience: lets Playwright (and the console) poke feel constants.
 declare global {
@@ -23,8 +26,10 @@ declare global {
     __TUNING?: typeof TUNING;
     /** Smoke-script hook: park the avatar beside a station. */
     __teleport?: (name: StationName) => void;
-    /** Smoke-script hook: step between decks (in-fiction boarding lands at M5). */
-    __board?: (where: 'ship' | 'hulk') => void;
+    /** Smoke-script hook: step between decks (in-game boarding needs a
+     * surrendered merchant alongside). */
+    __board?: (where: 'ship' | 'hulk' | 'merchant') => void;
+    __questStage?: () => number;
     /** Gunnery read for the smoke script's aim-walking. */
     __gunnery?: () => {
       muzzleBearingDeg: number;
@@ -34,6 +39,8 @@ declare global {
     };
     /** Avatar deck-local position, for the smoke script's repair walk. */
     __avatarLocal?: () => { x: number; z: number };
+    /** Ship world position, for the smoke script's navigation legs. */
+    __shipPos?: () => { x: number; z: number };
   }
 }
 window.__TUNING = TUNING;
@@ -100,7 +107,59 @@ scene.add(splinters.points, muzzleSmoke.points);
 const hulk = createHulk(muzzleSmoke, audio.play);
 scene.add(hulk.group);
 
-const cannons = createCannons(ship, hulk, {
+// M5: the prize, the plunder, and the place to fence it.
+const cargo = createCargo(ship.group, audio.play);
+scene.add(cargo.group);
+
+const merchant = createMerchant(
+  { smoke: muzzleSmoke, play: audio.play },
+  (where, lost) => cargo.spawnFloating(where, lost),
+);
+scene.add(merchant.group);
+
+const freeport = createFreeport();
+scene.add(freeport.group);
+
+const shootables: Shootable[] = [
+  {
+    group: merchant.group,
+    get halfBeam() {
+      return TUNING.merchant.halfBeam;
+    },
+    get halfLength() {
+      return TUNING.merchant.halfLength;
+    },
+    get sideHeight() {
+      return TUNING.merchant.sideHeight;
+    },
+    get rigTop() {
+      return TUNING.merchant.rigTop;
+    },
+    active: () => merchant.mode() !== 'sunk',
+    onBallHull: (local) => {
+      merchant.damage.addHoleLocal(local);
+      merchant.alarm();
+    },
+    onChainRig: () => merchant.onChainRig(),
+    onGrapeDeck: () => merchant.onGrapeDeck(),
+  },
+  {
+    group: hulk.group,
+    get halfBeam() {
+      return TUNING.hulk.halfBeam;
+    },
+    get halfLength() {
+      return TUNING.hulk.halfLength;
+    },
+    get sideHeight() {
+      return TUNING.hulk.sideHeight;
+    },
+    active: () => hulk.state() !== 'sunk',
+    onBallHull: (local) => hulk.addHoleLocal(local),
+  },
+];
+
+const cannons = createCannons(ship, shootables, {
   splash: (t, at, dir, scale) => spray.burstAt(t, at, dir, scale),
   splinters,
   muzzleSmoke,
@@ -109,9 +168,8 @@ const cannons = createCannons(ship, hulk, {
 ship.group.add(cannons.group);
 scene.add(cannons.ballGroup);
 
-// Which deck the avatar stands on. Physical boarding is an M5 verb; for M4
-// the hook exists so repair-on-the-hulk can be exercised (and the smoke run).
-let aboard: 'ship' | 'hulk' = 'ship';
+// Which deck the avatar stands on.
+let aboard: 'ship' | 'hulk' | 'merchant' = 'ship';
 const sloopBounds: DeckBounds = {
   get deckY() {
     return TUNING.avatar.deckY;
@@ -140,9 +198,24 @@ const hulkBounds: DeckBounds = {
     return TUNING.hulk.deckMaxZ;
   },
 };
+const merchantBounds: DeckBounds = {
+  get deckY() {
+    return TUNING.merchant.deckY;
+  },
+  get halfWidth() {
+    return TUNING.merchant.deckHalfWidth;
+  },
+  get minZ() {
+    return TUNING.merchant.deckMinZ;
+  },
+  get maxZ() {
+    return TUNING.merchant.deckMaxZ;
+  },
+};
 window.__board = (where) => {
   aboard = where;
   if (where === 'hulk') avatar.attachTo(hulk.group, hulkBounds);
+  else if (where === 'merchant') avatar.attachTo(merchant.group, merchantBounds);
   else avatar.attachTo(ship.group, sloopBounds);
 };
 
@@ -151,19 +224,61 @@ window.__avatarLocal = () => {
   return { x: p.x, z: p.z };
 };
 
+window.__shipPos = () => ({ x: ship.position.x, z: ship.position.z });
+
 window.__gunnery = () => {
   const side: CannonSide =
     stations.active() === 'cannonPort' ? 'port' : 'starboard';
   const ray = cannons.aimRay(side);
-  const toHulk = hulk.position.clone().sub(ray.origin);
+  // Aim at the live prize if she floats, else the practice hulk.
+  const targetPos = merchant.mode() !== 'sunk' ? merchant.position : hulk.position;
+  const to = targetPos.clone().sub(ray.origin);
   return {
     muzzleBearingDeg: THREE.MathUtils.radToDeg(Math.atan2(ray.dir.x, ray.dir.z)),
-    targetBearingDeg: THREE.MathUtils.radToDeg(Math.atan2(toHulk.x, toHulk.z)),
+    targetBearingDeg: THREE.MathUtils.radToDeg(Math.atan2(to.x, to.z)),
     elevationDeg: THREE.MathUtils.radToDeg(
       Math.asin(THREE.MathUtils.clamp(ray.dir.y, -1, 1)),
     ),
-    targetDist: Math.hypot(toHulk.x, toHulk.z),
+    targetDist: Math.hypot(to.x, to.z),
   };
+};
+
+// --- the raid, as a quest the HUD narrates (M5) ------------------------------
+let questStage = 0; // 0 spot · 1 cripple · 2 take cargo · 3 sell · 4 paid
+window.__questStage = () => questStage;
+const questText = (): string => {
+  const mode = merchant.mode();
+  if (questStage === 0) {
+    if (mode !== 'cruising' || ship.position.distanceTo(merchant.position) < 200) {
+      questStage = 1;
+    } else {
+      return 'A merchant rides low on the trade lane — run her down';
+    }
+  }
+  if (questStage === 1) {
+    if (mode === 'surrendered' || mode === 'sinking' || mode === 'sunk') {
+      questStage = 2;
+    } else {
+      return 'Chain into her rig — cripple her sails';
+    }
+  }
+  if (questStage === 2) {
+    if (cargo.crates() > 0) {
+      questStage = 3;
+    } else if (mode === 'surrendered') {
+      return "She's struck her colors — lay alongside and swing over for her cargo";
+    } else {
+      return "She's going down — pluck her cargo from the water; sunk cargo pays nobody";
+    }
+  }
+  if (questStage === 3) {
+    if (cargo.gold() > 0) {
+      questStage = 4;
+    } else {
+      return 'Sell the plunder at the freeport pier';
+    }
+  }
+  return `Paid: ${cargo.gold()} gold. The sweet trade.`;
 };
 
 const swell = createSwellEvents(ship, {
@@ -228,15 +343,77 @@ renderer.setAnimationLoop(() => {
   ship.update(t, dt, windFrom);
   swell.update(t, dt, windFrom);
   hulk.update(t, dt);
+  merchant.update(t, dt, windFrom, ship.position);
+  cargo.update(t, dt, wind.travelDir());
+  freeport.update(t);
+
+  // A boarded prize that starts going down is no place to stand around.
+  if (aboard === 'merchant' && (merchant.mode() === 'sunk')) {
+    aboard = 'ship';
+    avatar.attachTo(ship.group, sloopBounds);
+  }
 
   // Interactions belong to whichever deck the avatar stands on.
-  let repairPrompt = { prompt: '', hint: '' };
+  let deckPrompt = { prompt: '', hint: '' };
   if (aboard === 'ship') {
     stations.update(t, dt);
+  } else if (aboard === 'hulk') {
+    deckPrompt = hulk.repairUpdate(dt, input, avatar);
   } else {
-    repairPrompt = hulk.repairUpdate(dt, input, avatar);
+    // On the prize: winch crates first, then patch/bail her if you care to
+    // keep her afloat, else swing home.
+    const ap = avatar.localPosition();
+    const nearCrate = merchant
+      .crateLocals()
+      .some((cl) => Math.hypot(cl.x - ap.x, cl.z - ap.z) < 1.7);
+    if (nearCrate) {
+      deckPrompt = {
+        prompt: `E — Winch a crate across (${merchant.cratesLeft()} left)`,
+        hint: 'The winch does the work — stay out of the pinch',
+      };
+      if (input.consume('KeyE') && merchant.takeCrateNear(ap.x, ap.z)) {
+        cargo.addCrate();
+      }
+    } else {
+      deckPrompt = merchant.damage.repairUpdate(dt, input, avatar);
+      if (!deckPrompt.prompt) {
+        deckPrompt = {
+          prompt: 'E — Swing back to your ship',
+          hint: merchant.cratesLeft() > 0 ? 'Crates remain forward' : '',
+        };
+        if (input.consume('KeyE')) {
+          aboard = 'ship';
+          avatar.attachTo(ship.group, sloopBounds);
+        }
+      }
+    }
   }
   avatar.update(t, dt, aboard === 'ship' && stations.active() !== null);
+
+  // Roaming the sloop's deck: boarding, salvage, and selling prompts (one at
+  // a time, and only when no station wants the E key).
+  if (aboard === 'ship' && stations.active() === null && stations.prompt() === '') {
+    const alongside =
+      merchant.mode() === 'surrendered' &&
+      ship.position.distanceTo(merchant.position) < TUNING.merchant.boardRadius;
+    const floatingCrate = cargo.nearestFloating(ship.position);
+    const atPier =
+      cargo.crates() > 0 &&
+      ship.position.distanceTo(freeport.position) < TUNING.freeport.sellRadius;
+    if (alongside) {
+      deckPrompt = { prompt: 'E — Swing across to the prize', hint: '' };
+      if (input.consume('KeyE')) {
+        aboard = 'merchant';
+        avatar.attachTo(merchant.group, merchantBounds);
+      }
+    } else if (floatingCrate) {
+      deckPrompt = { prompt: 'E — Haul the crate aboard', hint: '' };
+      if (input.consume('KeyE')) cargo.haulAboard(floatingCrate);
+    } else if (atPier) {
+      deckPrompt = { prompt: `E — Sell ${cargo.crates()} crates`, hint: '' };
+      if (input.consume('KeyE')) cargo.sell();
+    }
+  }
 
   const mannedGun: CannonSide | null =
     aboard !== 'ship'
@@ -282,6 +459,8 @@ renderer.setAnimationLoop(() => {
     camera.lookAt(ray.origin.clone().addScaledVector(ray.dir, 60));
   } else if (aboard === 'hulk') {
     followCamera.update(t, dt, hulk.position, hulk.heading);
+  } else if (aboard === 'merchant') {
+    followCamera.update(t, dt, merchant.position, merchant.heading());
   } else {
     followCamera.update(t, dt, ship.position, heading);
   }
@@ -293,17 +472,20 @@ renderer.setAnimationLoop(() => {
     camera.position.z += (Math.random() - 0.5) * amp;
   }
 
-  if (aboard === 'ship') {
+  if (aboard === 'ship' && (stations.prompt() || stations.controlsHint())) {
     hud.setPrompt(stations.prompt());
     hud.setControls(stations.controlsHint());
   } else {
-    hud.setPrompt(repairPrompt.prompt);
-    hud.setControls(repairPrompt.hint);
+    hud.setPrompt(deckPrompt.prompt);
+    hud.setControls(deckPrompt.hint);
   }
   hud.setReticle(
     mannedGun !== null,
     mannedGun !== null && cannons.reloadFraction(mannedGun) > 0,
   );
+  hud.setQuest(questText());
+  hud.setHold(cargo.crates(), cargo.gold());
+  hud.setHotbar(mannedGun !== null, cannons.ammo());
   hud.setChartOpen(stations.mapOpen());
   if (stations.mapOpen()) {
     hud.drawChart(

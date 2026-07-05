@@ -265,6 +265,32 @@ function bail(seed) {
   return s;
 }
 
+// --- coin jingle: the payoff sound at the pier (M5) ---------------------------
+function coin(seed) {
+  const rand = rng(seed);
+  const dur = 0.7;
+  const s = new Float32Array(dur * RATE);
+  // A quick cascade of bright metallic plinks.
+  const plinks = [];
+  let t = 0.01;
+  while (t < 0.45) {
+    plinks.push({ at: t, f: 1500 + rand() * 2400 });
+    t += 0.05 + rand() * 0.06;
+  }
+  for (const p of plinks) {
+    const start = Math.floor(p.at * RATE);
+    let phase = 0;
+    for (let i = 0; i < 0.25 * RATE && start + i < s.length; i++) {
+      const tt = i / RATE;
+      phase += (2 * Math.PI * p.f) / RATE;
+      // Two partials for a coin-ish shimmer.
+      s[start + i] +=
+        (Math.sin(phase) + 0.5 * Math.sin(phase * 2.76)) * Math.exp(-tt * 26) * 0.5;
+    }
+  }
+  return s;
+}
+
 mkdirSync('public/assets/audio', { recursive: true });
 const files = {
   'ocean-ambience.wav': oceanAmbience(),
@@ -287,6 +313,8 @@ const files = {
   'hammer-2.wav': hammer(1301),
   'bail-1.wav': bail(1409),
   'bail-2.wav': bail(1511),
+  'coin-1.wav': coin(1601),
+  'coin-2.wav': coin(1723),
 };
 for (const [name, samples] of Object.entries(files)) {
   writeFileSync(`public/assets/audio/${name}`, toWav(samples));

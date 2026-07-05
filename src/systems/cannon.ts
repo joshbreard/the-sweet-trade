@@ -3,30 +3,47 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { TUNING } from '../config/tuning';
 import { sampleWaveHeight } from './waves';
 import type { Ship } from './ship';
-import type { Hulk } from './hulk';
 import type { Input } from './input';
 import type { BurstPool } from './spray';
 import type { SoundName } from './audio';
 
 /**
- * Broadside guns (M4). Climb in (station), aim by hand — traverse and
- * elevation against a deck that is pitching and rolling under you; the roll
- * IS the aiming game. Fire, recoil, reload. Balls fly a plain gravity arc:
- * hit water = splash, hit the hulk = splinters + a hole at the strike point.
- * Reports and splashes are distance-delayed (audio as rangefinder, DESIGN).
+ * Broadside guns (M4) with ammo-as-intent (M5, DESIGN): ball = hull,
+ * chain = sails/speed, grape = crew. Climb in (station), aim by hand against
+ * a deck that is pitching and rolling under you — the roll IS the aiming
+ * game. Balls fly a plain gravity arc. Reports and splashes are
+ * distance-delayed (audio as rangefinder).
  */
 
 const BALL_POOL = 8;
 const BALL_R = 0.13;
 
 export type CannonSide = 'port' | 'starboard';
+export type AmmoType = 'ball' | 'chain' | 'grape';
+
+/** Anything afloat that can be shot at. */
+export type Shootable = {
+  group: THREE.Group;
+  halfBeam: number;
+  halfLength: number;
+  sideHeight: number;
+  /** Top of the rig zone; omit for de-rigged targets (no chain damage). */
+  rigTop?: number;
+  active: () => boolean;
+  onBallHull: (local: THREE.Vector3, world: THREE.Vector3) => void;
+  onChainRig?: (world: THREE.Vector3) => void;
+  onGrapeDeck?: (world: THREE.Vector3) => void;
+};
 
 declare global {
   interface Window {
     __cannonStats?: {
       fired: number;
-      hulkHits: number;
+      hulkHits: number; // ball-on-hull hits (name kept for the M4 smoke)
+      chainHits: number;
+      grapeHits: number;
       splashes: number;
+      ammo: AmmoType;
       /** Horizontal shot distance of the last splash — the gunner's read. */
       lastSplashDist: number;
     };
@@ -35,7 +52,7 @@ declare global {
 
 export function createCannons(
   ship: Ship,
-  hulk: Hulk,
+  targets: Shootable[],
   effects: {
     splash: (t: number, at: THREE.Vector3, dir: THREE.Vector3, scale: number) => void;
     splinters: BurstPool;
@@ -46,26 +63,35 @@ export function createCannons(
   group: THREE.Group; // child of the ship group
   ballGroup: THREE.Group; // world-space
   update: (t: number, dt: number, manned: CannonSide | null, input: Input) => void;
-  /** World-space aim ray of a side's gun (for the aim camera). */
   aimRay: (side: CannonSide) => { origin: THREE.Vector3; dir: THREE.Vector3 };
-  reloadFraction: (side: CannonSide) => number; // 0 ready … 1 just fired
+  reloadFraction: (side: CannonSide) => number;
+  ammo: () => AmmoType;
 } {
   const c = () => TUNING.cannon;
   const group = new THREE.Group();
   const ballGroup = new THREE.Group();
 
-  const stats = { fired: 0, hulkHits: 0, splashes: 0, lastSplashDist: 0 };
+  let currentAmmo: AmmoType = 'ball';
+  const stats = {
+    fired: 0,
+    hulkHits: 0,
+    chainHits: 0,
+    grapeHits: 0,
+    splashes: 0,
+    ammo: 'ball' as AmmoType,
+    lastSplashDist: 0,
+  };
   window.__cannonStats = stats;
 
   // --- the two guns ---------------------------------------------------------
   type Gun = {
     side: CannonSide;
-    yaw: THREE.Group; // traverse pivot (also carries recoil)
-    pitch: THREE.Group; // elevation pivot
+    yaw: THREE.Group;
+    pitch: THREE.Group;
     baseYawRad: number;
     traverseDeg: number;
     elevationDeg: number;
-    recoil: number; // meters of current kickback
+    recoil: number;
     reloadLeft: number;
     muzzleBase: THREE.Object3D;
     muzzleTip: THREE.Object3D;
@@ -115,13 +141,13 @@ export function createCannons(
   // --- cannonballs ------------------------------------------------------------
   const ballGeometry = new THREE.SphereGeometry(BALL_R, 10, 8);
   const ballMaterial = new THREE.MeshStandardMaterial({ color: 0x1c1a18, roughness: 0.55 });
-  type Ball = { mesh: THREE.Mesh; vel: THREE.Vector3; active: boolean };
+  type Ball = { mesh: THREE.Mesh; vel: THREE.Vector3; ammo: AmmoType; active: boolean };
   const balls: Ball[] = [];
   for (let i = 0; i < BALL_POOL; i++) {
     const mesh = new THREE.Mesh(ballGeometry, ballMaterial);
     mesh.visible = false;
     ballGroup.add(mesh);
-    balls.push({ mesh, vel: new THREE.Vector3(), active: false });
+    balls.push({ mesh, vel: new THREE.Vector3(), ammo: 'ball', active: false });
   }
 
   const fire = (t: number, gun: Gun) => {
@@ -134,6 +160,7 @@ export function createCannons(
     const dir = tip.clone().sub(origin).normalize();
 
     ball.active = true;
+    ball.ammo = currentAmmo;
     ball.mesh.visible = true;
     ball.mesh.position.copy(tip);
     ball.vel.copy(dir).multiplyScalar(c().muzzleSpeed);
@@ -151,10 +178,88 @@ export function createCannons(
     effects.muzzleSmoke.burstAt(t, tip, dir, 0.8);
   };
 
-  const hulkLocal = new THREE.Vector3();
-  const inverseHulk = new THREE.Matrix4();
+  const local = new THREE.Vector3();
+  const inverse = new THREE.Matrix4();
+
+  /** Try every zone of one target; true if the ball was consumed. */
+  const strikeTarget = (
+    t: number,
+    ball: Ball,
+    target: Shootable,
+    listenAt: THREE.Vector3,
+  ): boolean => {
+    const p = ball.mesh.position;
+    inverse.copy(target.group.matrixWorld).invert();
+    local.copy(p).applyMatrix4(inverse);
+    const inFootprint =
+      Math.abs(local.x) < target.halfBeam + BALL_R &&
+      Math.abs(local.z) < target.halfLength + BALL_R;
+    if (!inFootprint) return false;
+    const dist = p.distanceTo(listenAt);
+    const delay = dist * c().ballSoundDelayPerM;
+
+    // Rig zone: chain tears canvas. Ball and grape whistle straight through.
+    if (
+      ball.ammo === 'chain' &&
+      target.onChainRig &&
+      target.rigTop !== undefined &&
+      local.y >= target.sideHeight &&
+      local.y < target.rigTop
+    ) {
+      target.onChainRig(p.clone());
+      // Torn canvas: a cream puff where the chain went through.
+      effects.splash(t, p.clone(), new THREE.Vector3(0, 0.4, 0), 0.5);
+      effects.play('whump', { delayS: delay }); // canvas crack reads right
+      stats.chainHits += 1;
+      return true;
+    }
+
+    // Deck zone: grape sweeps the rail.
+    if (
+      ball.ammo === 'grape' &&
+      target.onGrapeDeck &&
+      local.y >= target.sideHeight - 0.6 &&
+      local.y < target.sideHeight + 1.8
+    ) {
+      target.onGrapeDeck(p.clone());
+      effects.splinters.burstAt(t, p.clone(), new THREE.Vector3(0, 0.5, 0), 0.5);
+      effects.play('woodHit', { delayS: delay });
+      stats.grapeHits += 1;
+      return true;
+    }
+
+    // Hull: ball holes her; chain and grape just chew the planks.
+    if (local.y > -1.2 && local.y < target.sideHeight) {
+      const away = ball.vel.clone().setY(0).normalize().negate();
+      effects.splinters.burstAt(t, p.clone(), away, 0.8);
+      effects.play('woodHit', { delayS: delay });
+      if (ball.ammo === 'ball') {
+        const side = Math.sign(local.x) || 1;
+        target.onBallHull(
+          new THREE.Vector3(
+            side * (target.halfBeam + 0.02),
+            THREE.MathUtils.clamp(local.y, 0.35, target.sideHeight - 0.4),
+            THREE.MathUtils.clamp(local.z, -target.halfLength + 0.6, target.halfLength - 0.6),
+          ),
+          p.clone(),
+        );
+        stats.hulkHits += 1;
+      }
+      return true;
+    }
+
+    return false;
+  };
 
   const update = (t: number, dt: number, manned: CannonSide | null, input: Input) => {
+    // --- ammo selection -------------------------------------------------------
+    if (manned) {
+      if (input.consume('Digit1')) currentAmmo = 'ball';
+      if (input.consume('Digit2')) currentAmmo = 'chain';
+      if (input.consume('Digit3')) currentAmmo = 'grape';
+      stats.ammo = currentAmmo;
+    }
+
     // --- aiming / firing ------------------------------------------------------
     for (const gun of Object.values(guns)) {
       if (manned === gun.side) {
@@ -188,7 +293,6 @@ export function createCannons(
     }
 
     // --- ball flight -------------------------------------------------------------
-    inverseHulk.copy(hulk.group.matrixWorld).invert();
     const listenAt = ship.position;
     for (const ball of balls) {
       if (!ball.active) continue;
@@ -196,34 +300,18 @@ export function createCannons(
       ball.mesh.position.addScaledVector(ball.vel, dt);
       const p = ball.mesh.position;
 
-      // Hulk hit? (oriented-box test in hulk-local space)
-      if (hulk.state() !== 'sunk') {
-        hulkLocal.copy(p).applyMatrix4(inverseHulk);
-        const h = TUNING.hulk;
-        if (
-          Math.abs(hulkLocal.x) < h.halfBeam + BALL_R &&
-          Math.abs(hulkLocal.z) < h.halfLength + BALL_R &&
-          hulkLocal.y > -1.2 &&
-          hulkLocal.y < h.sideHeight
-        ) {
-          ball.active = false;
-          ball.mesh.visible = false;
-          stats.hulkHits += 1;
-          // Pin the hole to whichever side the ball came through.
-          const side = Math.sign(hulkLocal.x) || 1;
-          hulk.addHoleLocal(
-            new THREE.Vector3(
-              side * (h.halfBeam + 0.02),
-              THREE.MathUtils.clamp(hulkLocal.y, 0.35, h.sideHeight - 0.4),
-              THREE.MathUtils.clamp(hulkLocal.z, -h.halfLength + 0.6, h.halfLength - 0.6),
-            ),
-          );
-          const away = ball.vel.clone().setY(0).normalize().negate();
-          effects.splinters.burstAt(t, p.clone(), away, 0.8);
-          const dist = p.distanceTo(listenAt);
-          effects.play('woodHit', { delayS: dist * c().ballSoundDelayPerM });
-          continue;
+      let consumed = false;
+      for (const target of targets) {
+        if (!target.active()) continue;
+        if (strikeTarget(t, ball, target, listenAt)) {
+          consumed = true;
+          break;
         }
+      }
+      if (consumed) {
+        ball.active = false;
+        ball.mesh.visible = false;
+        continue;
       }
 
       // Water?
@@ -232,32 +320,42 @@ export function createCannons(
         ball.active = false;
         ball.mesh.visible = false;
 
-        // Plunging shot right at her side: that's not a miss, that's the
-        // deadliest hit there is — hulled between wind and water. The breach
-        // sits at the waterline where the sea can use it.
-        if (hulk.state() !== 'sunk') {
-          hulkLocal.copy(p).applyMatrix4(inverseHulk);
-          const h = TUNING.hulk;
-          if (
-            Math.abs(hulkLocal.x) < h.halfBeam + TUNING.cannon.waterlineGraceM &&
-            Math.abs(hulkLocal.z) < h.halfLength
-          ) {
-            stats.hulkHits += 1;
-            const side = Math.sign(hulkLocal.x) || 1;
-            hulk.addHoleLocal(
-              new THREE.Vector3(
-                side * (h.halfBeam + 0.02),
-                0.9 + Math.random() * 0.4, // right at the waterline
-                THREE.MathUtils.clamp(hulkLocal.z, -h.halfLength + 0.6, h.halfLength - 0.6),
-              ),
-            );
-            const away = ball.vel.clone().setY(0).normalize().negate();
-            effects.splinters.burstAt(t, p.clone().setY(waveY + 0.5), away, 0.8);
-            effects.splash(t, new THREE.Vector3(p.x, waveY, p.z), new THREE.Vector3(0, 1, 0), 1.2);
-            const d = p.distanceTo(listenAt);
-            effects.play('woodHit', { delayS: d * c().ballSoundDelayPerM });
-            continue;
+        // Plunging BALL right at a hull's side: not a miss — hulled between
+        // wind and water, the breach right where the sea can use it.
+        if (ball.ammo === 'ball') {
+          let breached = false;
+          for (const target of targets) {
+            if (!target.active()) continue;
+            inverse.copy(target.group.matrixWorld).invert();
+            local.copy(p).applyMatrix4(inverse);
+            if (
+              Math.abs(local.x) < target.halfBeam + c().waterlineGraceM &&
+              Math.abs(local.z) < target.halfLength
+            ) {
+              stats.hulkHits += 1;
+              const side = Math.sign(local.x) || 1;
+              target.onBallHull(
+                new THREE.Vector3(
+                  side * (target.halfBeam + 0.02),
+                  0.9 + Math.random() * 0.4, // right at the waterline
+                  THREE.MathUtils.clamp(
+                    local.z,
+                    -target.halfLength + 0.6,
+                    target.halfLength - 0.6,
+                  ),
+                ),
+                p.clone(),
+              );
+              const away = ball.vel.clone().setY(0).normalize().negate();
+              effects.splinters.burstAt(t, p.clone().setY(waveY + 0.5), away, 0.8);
+              effects.splash(t, new THREE.Vector3(p.x, waveY, p.z), new THREE.Vector3(0, 1, 0), 1.2);
+              const d = p.distanceTo(listenAt);
+              effects.play('woodHit', { delayS: d * c().ballSoundDelayPerM });
+              breached = true;
+              break;
+            }
           }
+          if (breached) continue;
         }
 
         stats.splashes += 1;
@@ -285,5 +383,6 @@ export function createCannons(
     update,
     aimRay,
     reloadFraction: (side) => guns[side].reloadLeft / c().reloadS,
+    ammo: () => currentAmmo,
   };
 }

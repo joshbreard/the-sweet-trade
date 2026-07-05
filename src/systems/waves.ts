@@ -21,6 +21,33 @@ export const swellState = {
   sigma: 26,
 };
 
+/**
+ * 4-point buoyancy read for any floating hull: mean surface height plus the
+ * pitch/roll the samples imply at the given heading and footprint.
+ */
+export function sampleAttitude(
+  x: number,
+  z: number,
+  heading: number,
+  halfLength: number,
+  halfBeam: number,
+  t: number,
+): { waterY: number; pitch: number; roll: number } {
+  const fx = -Math.sin(heading);
+  const fz = -Math.cos(heading);
+  const rx = -fz;
+  const rz = fx;
+  const bowY = sampleWaveHeight(x + fx * halfLength, z + fz * halfLength, t);
+  const sternY = sampleWaveHeight(x - fx * halfLength, z - fz * halfLength, t);
+  const stbdY = sampleWaveHeight(x + rx * halfBeam, z + rz * halfBeam, t);
+  const portY = sampleWaveHeight(x - rx * halfBeam, z - rz * halfBeam, t);
+  return {
+    waterY: (bowY + sternY + stbdY + portY) / 4,
+    pitch: Math.atan2(bowY - sternY, 2 * halfLength),
+    roll: Math.atan2(stbdY - portY, 2 * halfBeam),
+  };
+}
+
 export function sampleWaveHeight(x: number, z: number, timeSeconds: number): number {
   let y = 0;
   for (const w of TUNING.ocean.octaves) {

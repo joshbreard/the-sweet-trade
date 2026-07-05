@@ -6,6 +6,12 @@ import { TUNING } from '../config/tuning';
  * (DESIGN). Wind is visible — air streaks here, flag + canvas on the ship.
  * No numeric readout anywhere.
  */
+declare global {
+  interface Window {
+    /** Smoke-script hook: trigger an eased wind shift now (signed degrees). */
+    __forceWindShift?: (deg?: number) => void;
+  }
+}
 export function createWind(): {
   streaks: THREE.LineSegments;
   update: (t: number, dt: number, focus: THREE.Vector3) => void;
@@ -22,6 +28,14 @@ export function createWind() {
   let nextShiftAt = w.shiftEveryS * (0.6 + Math.random() * 0.8);
   let shiftRemaining = 0;
   let shiftRate = 0;
+
+  window.__forceWindShift = (deg) => {
+    const delta = THREE.MathUtils.degToRad(
+      deg ?? (Math.random() < 0.5 ? -1 : 1) * TUNING.wind.shiftMaxDeg,
+    );
+    shiftRemaining = TUNING.wind.shiftDurationS;
+    shiftRate = delta / TUNING.wind.shiftDurationS;
+  };
 
   // --- visible air streaks: short line segments riding the wind ----------
   const positions = new Float32Array(w.streakCount * 2 * 3);
@@ -63,8 +77,9 @@ export function createWind() {
     }
 
     // Streaks: drift with the wind inside a box around the focus (the ship),
-    // wrapping so the field never runs out.
-    travel.set(-Math.sin(fromAngle), 0, Math.cos(fromAngle)); // blows toward
+    // wrapping so the field never runs out. Travel direction must match the
+    // ship/swell convention (heading a → (-sin a, -cos a)), i.e. angle f+π.
+    travel.set(Math.sin(fromAngle), 0, Math.cos(fromAngle)); // blows toward
     const speed = TUNING.wind.speed * 1.6; // streaks read faster than the sea
     for (let i = 0; i < TUNING.wind.streakCount; i++) {
       seeds[i * 3] += travel.x * speed * dt;

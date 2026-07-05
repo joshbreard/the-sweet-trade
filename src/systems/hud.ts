@@ -10,6 +10,12 @@ export function createStationHud(): {
   setChartOpen: (open: boolean) => void;
   /** Aim ring while crewing a gun; turns red during reload. */
   setReticle: (visible: boolean, reloading?: boolean) => void;
+  /** Quest tracker banner ('' hides it). */
+  setQuest: (text: string) => void;
+  /** Hold readout: crates aboard and gold earned. */
+  setHold: (crates: number, gold: number) => void;
+  /** Ammo hotbar while crewing a gun. */
+  setHotbar: (visible: boolean, ammo: string) => void;
   drawChart: (
     shipX: number,
     shipZ: number,
@@ -21,6 +27,9 @@ export function createStationHud(): {
   const prompt = document.getElementById('prompt')!;
   const controls = document.getElementById('controls')!;
   const reticle = document.getElementById('reticle')!;
+  const quest = document.getElementById('quest')!;
+  const hold = document.getElementById('hold')!;
+  const hotbar = document.getElementById('hotbar')!;
   const chart = document.getElementById('chart') as HTMLCanvasElement;
   const ctx = chart.getContext('2d')!;
 
@@ -39,6 +48,26 @@ export function createStationHud(): {
     setReticle: (visible, reloading = false) => {
       reticle.style.display = visible ? 'block' : 'none';
       reticle.classList.toggle('reloading', reloading);
+    },
+    setQuest: (text) => {
+      quest.style.display = text ? 'block' : 'none';
+      if (text && quest.textContent !== text) quest.textContent = text;
+    },
+    setHold: (crates, gold) => {
+      const show = crates > 0 || gold > 0;
+      hold.style.display = show ? 'block' : 'none';
+      if (show) hold.textContent = `⬛ ${crates} crates · ● ${gold} gold`;
+    },
+    setHotbar: (visible, ammo) => {
+      hotbar.classList.toggle('visible', visible);
+      if (visible) {
+        for (const slot of hotbar.querySelectorAll('.slot')) {
+          slot.classList.toggle(
+            'active',
+            (slot as HTMLElement).dataset.ammo === ammo,
+          );
+        }
+      }
     },
     drawChart: (shipX, shipZ, headingRad, windFromRad, shoal) => {
       const w = chart.width;

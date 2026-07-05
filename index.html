@@ -68,6 +68,56 @@
         border-radius: 4px;
         display: none;
       }
+      #quest {
+        position: absolute;
+        left: 50%;
+        top: 14px;
+        transform: translateX(-50%);
+        max-width: 46ch;
+        padding: 6px 16px;
+        border-radius: 6px;
+        background: rgba(43, 29, 20, 0.66);
+        color: #f4e8d0;
+        font-size: 14px;
+        letter-spacing: 0.02em;
+        text-align: center;
+        display: none;
+      }
+      #hold {
+        position: absolute;
+        top: 8px;
+        right: 8px;
+        padding: 2px 10px;
+        border-radius: 4px;
+        background: rgba(43, 29, 20, 0.55);
+        color: #f4e8d0;
+        font: 12px/1.8 ui-monospace, monospace;
+        display: none;
+      }
+      #hotbar {
+        position: absolute;
+        left: 50%;
+        bottom: 14px;
+        transform: translateX(-50%);
+        display: none;
+        gap: 6px;
+      }
+      #hotbar.visible {
+        display: flex;
+      }
+      #hotbar .slot {
+        padding: 5px 12px;
+        border-radius: 5px;
+        background: rgba(43, 29, 20, 0.6);
+        border: 1px solid rgba(244, 232, 208, 0.25);
+        color: rgba(244, 232, 208, 0.75);
+        font-size: 12px;
+      }
+      #hotbar .slot.active {
+        border-color: #b33a2b;
+        color: #f4e8d0;
+        background: rgba(43, 29, 20, 0.85);
+      }
       #reticle {
         position: absolute;
         left: 50%;
@@ -91,6 +141,13 @@
       <div id="prompt"></div>
       <div id="controls"></div>
       <div id="reticle"></div>
+      <div id="quest"></div>
+      <div id="hold"></div>
+      <div id="hotbar">
+        <div class="slot" data-ammo="ball">1 · Ball</div>
+        <div class="slot" data-ammo="chain">2 · Chain</div>
+        <div class="slot" data-ammo="grape">3 · Grape</div>
+      </div>
       <canvas id="chart" width="420" height="420"></canvas>
     </div>
     <script type="module" src="/src/main.ts"></script>
